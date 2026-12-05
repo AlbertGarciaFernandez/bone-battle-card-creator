@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useReducer, useMemo } from 'react';
-import CardPreview from './CardPreview';
+import PreviewStage from './creator/PreviewStage';
+import CreatorIntro from './creator/CreatorIntro';
+import CreatorProgress, { sections, type StepId } from './creator/CreatorProgress';
 import CardForm from './CardForm';
 import SendModal from './SendModal';
 import FAQSection from './FAQSection';
@@ -10,7 +12,7 @@ import AppHeader from './AppHeader';
 import AppFooter from './AppFooter';
 import { CardData, HoodColor, GEAR_CATEGORIES, KINKS_CATEGORIES, SHOE_SIZE_ROWS } from '../types';
 import { generateCardImage } from '../services/geminiService';
-import { Camera, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import * as htmlToImage from 'html-to-image';
 import html2canvas from 'html2canvas';
 import { prepareOriginalImageBlob } from '../lib/prepareOriginalImageBlob.js';
@@ -172,6 +174,17 @@ const sendReducer = (state: SendState, action: SendAction): SendState => {
 
 export default function AppClient() {
     const [card, setCard] = useState<CardData>(INITIAL_CARD);
+    const [step, setStep] = useState<StepId>('request');
+    const [hasChosenRequest, setHasChosenRequest] = useState(false);
+    const stepIndex = sections.findIndex(([id]) => id === step);
+    const selectStep = (next: StepId) => {
+        setStep(next);
+        requestAnimationFrame(() => {
+            const panel = document.getElementById(next);
+            panel?.focus({ preventScroll: true });
+            panel?.scrollIntoView({ block: 'start' });
+        });
+    };
     const uploadedImageFileRef = React.useRef<File | null>(null);
     const [genState, setGenState] = useState({ isGenerating: false, error: null as string | null });
     const [modals, dispatchModal] = useReducer(modalReducer, {
@@ -183,8 +196,8 @@ export default function AppClient() {
 
     const supportRef = React.useRef<HTMLDivElement>(null);
     const faqRef = React.useRef<HTMLDivElement>(null);
-    const scrollToSupport = () => supportRef.current?.scrollIntoView({ behavior: 'smooth' });
-    const scrollToFAQ = () => faqRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const scrollToSupport = () => supportRef.current?.scrollIntoView();
+    const scrollToFAQ = () => faqRef.current?.scrollIntoView();
 
     const isIOS = useMemo(() => {
         if (typeof navigator === 'undefined') return false;
@@ -192,7 +205,7 @@ export default function AppClient() {
             (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
     }, []);
 
-    const isCardValid = (): boolean => {
+    const sectionCompletion = (() => {
         const fields = [card.name, card.imageUrl, card.birthdate, card.height, card.shoeSize, card.socialLink, card.country];
         const rawBones = calculateTotalBones(card.gear, card.kinks);
         const missingBones = Math.max(0, 50 - rawBones);
@@ -200,16 +213,12 @@ export default function AppClient() {
         const tricksMakeUpShortfall = rawBones < 50
             ? card.dogTricksPermission && (card.dogTricks || []).length >= requiredTricks
             : true;
-        return (
-            fields.every((f) => f && f.trim() !== '') &&
-            /^\d{4}\.\d{2}$/.test(card.birthdate) &&
-            card.termsConsent && card.decisionConsent &&
-            (rawBones >= 50 || tricksMakeUpShortfall) && rawBones <= 70 &&
-            (card.submissionType !== 'update' || isCardUpdateValid({ ...card, totalBones: rawBones }))
-        );
-    };
-
-    const canSend = isCardValid();
+        return [hasChosenRequest && (card.submissionType !== 'update' || Boolean(card.serialNumber?.trim() && card.serialNumber.length <= 80)),
+            fields.every(f => Boolean(f?.trim())) && /^\d{4}\.\d{2}$/.test(card.birthdate),
+            (rawBones >= 50 || tricksMakeUpShortfall) && rawBones <= 70,
+            Boolean(card.termsConsent && card.decisionConsent)];
+    })();
+    const canSend = sectionCompletion.every(Boolean) && (card.submissionType !== 'update' || isCardUpdateValid({ ...card, totalBones: calculateTotalBones(card.gear, card.kinks) }));
     const isSendDisabled = sendState.isSending || sendState.status === 'success' || !canSend;
 
     const getPhotoshopTXTContent = (): string => {
@@ -292,7 +301,13 @@ export default function AppClient() {
             let capturedCardBlob: Blob | null = null;
             try {
                 if (isIOS) {
-                    const canvas = await html2canvas(node, { useCORS: true, allowTaint: false, backgroundColor: '#000000', scale: 1, logging: false, width: 360 });
+                    const canvas = await html2canvas(node, { useCORS: true, allowTaint: false, backgroundColor: '#000000', scale: 1, logging: false, width: 360,
+                        onclone: (doc) => {
+                            // Move the cloned native-size stage clear of scaled or collapsed mobile ancestors.
+                            const stage = doc.querySelector<HTMLElement>('.bb-stage-native');
+                            if (stage) { doc.body.appendChild(stage); stage.style.cssText = 'position:absolute;top:0;left:0;width:360px;transform:none;color:#e2e8f0'; }
+                        },
+                    });
                     capturedCardBlob = await canvasToBlob(canvas, 'image/jpeg', 0.8);
                 } else {
                     capturedCardImage = await htmlToImage.toPng(node, {
@@ -403,7 +418,7 @@ export default function AppClient() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-950 text-slate-200 font-sans pb-8 relative">
+        <div className="bb-editor min-h-screen relative">
 
             <SendModal
                 isOpen={modals.showSend} onClose={() => dispatchModal({ type: 'CLOSE_SEND' })}
@@ -429,7 +444,12 @@ export default function AppClient() {
                 onScrollToFAQ={scrollToFAQ}
             />
 
-            <main className="max-w-7xl mx-auto px-4 py-8">
+            <main>
+                <CreatorIntro />
+                <div className="bb-wrap py-8 sm:py-12">
+                <p className="bb-eyebrow">Creation hub</p>
+                <h2 className="bb-editor-title">{card.submissionType === 'update' ? 'Update your card.' : 'Build your identity.'}</h2>
+                <CreatorProgress complete={sectionCompletion} active={step} onSelect={selectStep}/>
 
                 {isIOS && (
                     <div className="mb-6 p-4 bg-amber-900/30 border border-amber-500/50 rounded-xl flex items-start gap-3 shadow-lg">
@@ -443,24 +463,6 @@ export default function AppClient() {
                     </div>
                 )}
 
-                {canSend && (
-                    <div className="mb-8 p-4 bg-gradient-to-r from-green-900/50 to-blue-900/50 border border-green-500/50 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl animate-in fade-in slide-in-from-top-4 duration-500">
-                        <div className="flex items-center gap-4">
-                            <div className="bg-green-500 p-2 rounded-full text-slate-900 shadow-lg shadow-green-500/20">
-                                <Camera size={24} />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-bold text-green-100">Card Ready for Battle!</h3>
-                                <p className="text-sm text-green-200/80">
-                                    Your card is ready to be sent to BoneBattleCards for review.
-                                </p>
-                            </div>
-                        </div>
-                        <button onClick={() => dispatchModal({ type: 'OPEN_SEND' })} className="bg-white text-green-900 font-bold px-6 py-2 rounded-lg shadow hover:bg-green-50 transition-colors whitespace-nowrap">
-                            Start Sending
-                        </button>
-                    </div>
-                )}
 
                 {genState.error && (
                     <div className="mb-6 p-4 bg-red-900/20 border border-red-500/50 rounded-lg text-red-200 text-sm text-center">
@@ -468,33 +470,30 @@ export default function AppClient() {
                     </div>
                 )}
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-                    <div className="lg:col-span-6 xl:col-span-6 order-2 lg:order-1">
-                        <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm leading-relaxed text-slate-300">
-                            <p>Use this online form to preview how your card could look and submit your information to the BoneBattleCards team. The final official card is created by an approved card creator.</p>
-                        </div>
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+                    <div className="min-w-0 lg:col-span-7 order-2 lg:order-1">
                         <CardForm
+                            step={step}
+                            onChooseRequest={() => setHasChosenRequest(true)}
                             card={card}
                             setCard={setCard}
                             onImageFileChange={(file) => { uploadedImageFileRef.current = file; }}
                             onGenerateImage={handleGenerateImageOnly}
                             isGeneratingImage={genState.isGenerating}
                         />
-                    </div>
-                    <div className="lg:col-span-6 xl:col-span-6 order-1 lg:order-2 flex flex-col items-center">
-                        <div className="sticky top-28">
-                            <div className="mb-4 flex justify-between w-[360px] items-end">
-                                <span className="text-sm font-semibold text-slate-500 uppercase tracking-widest">Live Preview</span>
-                                <span className="text-xs text-slate-600">{card.name ? 'Ready to Battle' : 'Drafting...'}</span>
-                            </div>
-                            <div className="relative group">
-                                <div className="absolute -inset-1 bg-gradient-to-r from-bone-600 to-slate-600 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000" />
-                                <CardPreview data={card} />
-                            </div>
-                            <div className="mt-8 max-w-md text-center">
-                                <p className="text-slate-500 text-sm italic">&ldquo;Unleash your inner pup.&rdquo;</p>
-                            </div>
+                        {step === 'consent' && <div className="bb-panel mt-6 p-5 space-y-3">
+                            <h3 className="bb-ribbon">Review your request</h3>
+                            <p className="bb-muted text-sm">{canSend ? 'Your request is ready to send for review.' : `Complete these sections before sending: ${sections.filter((_, i) => !sectionCompletion[i]).map(([,label]) => label).join(', ')}.`}</p>
+                            <button disabled={isSendDisabled} className="bb-action" onClick={() => dispatchModal({type:'OPEN_SEND'})}>Review &amp; send</button>
+                        </div>}
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                            {stepIndex > 0 && <button type="button" className="bb-secondary" onClick={() => selectStep(sections[stepIndex - 1][0])}>Back</button>}
+                            <span className="bb-muted text-sm">Step {stepIndex + 1} of {sections.length}</span>
+                            {stepIndex < sections.length - 1 && <button type="button" disabled={!sectionCompletion[stepIndex]} title={!sectionCompletion[stepIndex] ? 'Complete the required fields in this step to continue.' : undefined} className="bb-action" onClick={() => selectStep(sections[stepIndex + 1][0])}>Continue</button>}
                         </div>
+                    </div>
+                    <div className="bb-preview-column min-w-0 lg:col-span-5 order-1 lg:order-2">
+                        <PreviewStage card={card}/>
                     </div>
                 </div>
 
@@ -503,6 +502,7 @@ export default function AppClient() {
                 </div>
                 <div ref={faqRef}>
                     <FAQSection />
+                </div>
                 </div>
             </main>
 

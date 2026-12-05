@@ -1,9 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { CardData, HoodColor, GEAR_CATEGORIES, KINKS_CATEGORIES, CardPosition, SHOE_SIZE_ROWS } from '../types';
-import { Image as ImageIcon, Bone, AlertCircle, Upload, Info, Dog, X, Globe, Instagram, CheckCircle2, AlertTriangle, Sparkles } from 'lucide-react';
+import EditorDialog from './EditorDialog';
+import { Image as ImageIcon, Bone, AlertCircle, Upload, Info, Dog, X, Globe, Instagram } from 'lucide-react';
 import { UPLOAD_IMAGE_LIMIT_BYTES } from '../lib/optimizeUploadedImage.js';
 
+import type { StepId } from './creator/CreatorProgress';
+
 interface CardFormProps {
+  step: StepId;
+  onChooseRequest: () => void;
   card: CardData;
   setCard: (card: CardData) => void;
   onImageFileChange?: (file: File | null) => void;
@@ -299,55 +304,31 @@ const KINK_DESCRIPTIONS: Record<string, string> = {
 };
 
 const CardForm: React.FC<CardFormProps> = ({
+  step,
+  onChooseRequest,
   card,
   setCard,
   onImageFileChange,
-  onGenerateImage,
-  isGeneratingImage
 }) => {
   // Local state for conversions
   const [cm, setCm] = useState<string>('');
   const [ft, setFt] = useState<string>('');
   const [inch, setInch] = useState<string>('');
+  const [heightUnit, setHeightUnit] = useState<'metric' | 'imperial'>('metric');
 
   const [activeInfo, setActiveInfo] = useState<string | null>(null);
-
-  // Social Platform State
-  // initialized from card data if available, defaulting to instagram
-  const [socialPlatform, setSocialPlatform] = useState<'instagram' | 'other'>(card.socialPlatform || 'instagram');
-
-  // Contact Preference State
-  const [contactPlatform, setContactPlatform] = useState<'instagram' | 'telegram'>(card.contactPlatform || 'instagram');
-
-  // Custom Country State
+  const socialPlatform = card.socialPlatform || 'instagram';
+  const contactPlatform = card.contactPlatform || 'instagram';
+  const setSocialPlatform = (value: 'instagram' | 'other') => handleChange('socialPlatform', value);
+  const setContactPlatform = (value: 'instagram' | 'telegram') => setCard({
+    ...card, contactPlatform: value, [value === 'instagram' ? 'telegramHandle' : 'instagramHandle']: '',
+  });
   const [isCustomCountry, setIsCustomCountry] = useState(false);
-  const [customCountryName, setCustomCountryName] = useState('');
   const [showCropModal, setShowCropModal] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
-
-  // Update effect to detect if country provided is in list or custom
-  useEffect(() => {
-    if (card.country && !COUNTRIES.find(c => c.code === card.country) && card.country !== 'OTHER') {
-      // Just keep standard logic if already custom
-    }
-  }, []);
-
-  const handleChange = (field: keyof CardData, value: any) => {
+  const handleChange = <K extends keyof CardData,>(field: K, value: CardData[K]) => {
     setCard({ ...card, [field]: value });
   };
-
-  // Sync social platform
-  useEffect(() => {
-    handleChange('socialPlatform', socialPlatform);
-  }, [socialPlatform]);
-
-  // Sync contact platform; clear telegram handle when switching to instagram, clear instagram handle when switching to telegram
-  useEffect(() => {
-    handleChange('contactPlatform', contactPlatform);
-    if (contactPlatform === 'instagram') handleChange('telegramHandle', '');
-    if (contactPlatform === 'telegram') handleChange('instagramHandle', '');
-  }, [contactPlatform]);
-
   const handleMatrixChange = (category: 'gear' | 'kinks', key: string, value: number) => {
     const newMap = { ...card[category], [key]: value };
     setCard({ ...card, [category]: newMap });
@@ -408,7 +389,7 @@ const CardForm: React.FC<CardFormProps> = ({
     const numM = parseFloat(val);
     if (!isNaN(numM) && numM > 0) {
       // Convert meters to inches: meters * 100 (to cm) / 2.54 (cm per inch)
-      const totalInches = (numM * 100) / 2.54;
+      const totalInches = Math.round((numM * 100) / 2.54);
       const f = Math.floor(totalInches / 12);
       const i = Math.round(totalInches % 12);
       setFt(f.toString());
@@ -447,72 +428,55 @@ const CardForm: React.FC<CardFormProps> = ({
     // Limits
     if (val.length > 7) return;
 
-    // Auto-dot insertion or strict typing? 
+    // Auto-dot insertion or strict typing?
     // User requested "prevention to enter something different than stated format YYYY.MM"
     // Let's enforce it strictly on blur or just mask it.
 
     handleChange('birthdate', val);
   };
 
-  const handlePawsdayBlur = () => {
-    // Validate strict format
-    if (card.birthdate && !/^\d{4}\.\d{2}$/.test(card.birthdate)) {
-      // Maybe clear it or warn?
-      // For now, let's just leave it but the pattern attribute handles browser warnings
-    }
+  const [visited, setVisited] = useState<Record<string, boolean>>({});
+  const issues: Record<string, string | undefined> = {
+    existingSerialNumber: !card.serialNumber.trim() ? 'Enter the serial number on your current card.' : undefined,
+    pupName: card.name.trim().length < 2 ? 'Enter a pup name of at least two characters.' : undefined,
+    imageUrl: !card.imageUrl ? 'Upload a photo or paste its URL.' : undefined,
+    heightMeters: !cm || Number(cm) < 1 || Number(cm) > 2.5 ? 'Enter a height from 1.00 to 2.50 m.' : undefined,
+    shoeSize: !card.shoeSize ? 'Choose your shoe size.' : undefined,
+    pawsday: !/^\d{4}\.\d{2}$/.test(card.birthdate) ? 'Use YYYY.MM, for example 2021.05.' : undefined,
+    country: !card.country.trim() ? 'Choose a country or enter a custom code.' : undefined,
+    socialLink: !card.socialLink.trim() ? 'Enter your social handle or link.' : undefined,
   };
-
-  const renderInfoPanel = (filter?: string[]) => {
-    if (!activeInfo) return null;
-    // If a filter is provided, only show if activeInfo is in that list
-    if (filter && !filter.includes(activeInfo)) return null;
-
-    return (
-      <div className="mt-3 mb-4 relative z-10">
-        <div className="p-3 rounded-lg border transition-all duration-300 bg-slate-950/90 border-bone-500/40 shadow-xl shadow-black/50 animate-in fade-in zoom-in-95 duration-200">
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="flex items-center gap-2">
-              <div className="w-1.5 h-1.5 rounded-full bg-bone-400 animate-pulse" />
-              <span className="text-xs font-black text-white uppercase tracking-widest">{activeInfo}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveInfo(null)}
-              className="text-slate-500 hover:text-white transition-colors p-1"
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <p className="text-[10px] text-slate-300 leading-relaxed italic border-l-2 border-bone-500/20 pl-2">
-            {KINK_DESCRIPTIONS[activeInfo] || GEAR_DESCRIPTIONS[activeInfo]}
-          </p>
-        </div>
-      </div>
-    );
-  };
-
+  const feedback = (id: string) => visited[id] && issues[id] ? (
+    <p id={`${id}-error`} className="mt-1 text-sm text-red-300">{issues[id]}</p>
+  ) : null;
+  const fieldProps = (id: string, hint?: string) => ({
+    'aria-invalid': Boolean(visited[id] && issues[id]),
+    'aria-describedby': [hint, visited[id] && issues[id] && `${id}-error`].filter(Boolean).join(' ') || undefined,
+    onBlur: () => setVisited(previous => previous[id] ? previous : { ...previous, [id]: true }),
+  });
+  const control = 'w-full min-w-0 min-h-11 rounded-md border border-neutral-500 bg-neutral-950 px-3 py-2 text-base text-white aria-[invalid=true]:border-red-400';
   return (
-    <div className="space-y-6">
+    <div className="bb-form min-w-0 space-y-6">
 
-      <fieldset className="bg-slate-800/50 p-5 rounded-xl border border-slate-700">
-        <legend className="px-2 text-sm font-bold text-bone-100">What are you submitting?</legend>
+      <fieldset hidden={step !== 'request'} id="request" tabIndex={-1} className="scroll-mt-24 bb-panel min-w-0 p-4 sm:p-5">
+        <legend className="bb-ribbon px-3 py-1.5 text-sm">What are you submitting?</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {([
             { value: 'new', label: 'New card', description: 'Submit a request for a new card.' },
             { value: 'update', label: 'Update existing card', description: 'Request changes to a card already created.' },
           ] as const).map((option) => (
-            <label key={option.value} className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${card.submissionType === option.value ? 'border-blue-500 bg-blue-950/30' : 'border-slate-700 bg-slate-900/40 hover:border-slate-500'}`}>
+            <label key={option.value} data-selected={card.submissionType === option.value} className="bb-tile flex items-start gap-3 p-3 cursor-pointer">
               <input
                 type="radio"
                 name="submissionType"
                 value={option.value}
                 checked={card.submissionType === option.value}
-                onChange={() => setCard({ ...card, submissionType: option.value })}
-                className="mt-1 accent-blue-500"
+                onChange={() => { onChooseRequest(); setCard({ ...card, submissionType: option.value }); }}
+                className="mt-1 accent-[#00fb01]"
               />
               <span>
-                <span className="block text-sm font-bold text-slate-100">{option.label}</span>
-                <span className="block mt-1 text-xs text-slate-400">{option.description}</span>
+                <span className="block text-sm font-bold">{option.label}</span>
+                <span className="bb-muted block mt-1 text-xs">{option.description}</span>
               </span>
             </label>
           ))}
@@ -520,33 +484,34 @@ const CardForm: React.FC<CardFormProps> = ({
         {card.submissionType === 'update' && (
           <div className="mt-3 space-y-3">
             <div>
-              <label htmlFor="existingSerialNumber" className="block text-xs font-medium text-slate-300 mb-1">Existing card serial number <span className="text-red-400">*</span></label>
-              <input id="existingSerialNumber" type="text" value={card.serialNumber} maxLength={80} required
+              <label htmlFor="existingSerialNumber" className="block text-xs font-medium text-neutral-300 mb-1">Existing card serial number <span className="text-red-400">*</span></label>
+              <input id="existingSerialNumber" {...fieldProps("existingSerialNumber")} type="text" value={card.serialNumber} maxLength={80} required
                 onChange={(event) => handleChange('serialNumber', event.target.value)}
-                placeholder="e.g. 0541" className="w-full rounded-md border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none" />
+                placeholder="e.g. 0541" className={control} />
+              {feedback("existingSerialNumber")}
             </div>
-            <p className="rounded-lg border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs leading-relaxed text-amber-200" role="note">
+            <p className="rounded-lg border border-neutral-600 bg-neutral-800 px-3 py-2 text-xs leading-relaxed text-neutral-300" role="note">
               Updates are generally limited to once a year. See the BoneBattle FAQs for details and exceptions.
             </p>
           </div>
         )}
       </fieldset>
 
-      <div className="bg-slate-800/50 p-6 rounded-xl border border-slate-700 space-y-5">
+      <div hidden={step !== 'identity'} id="identity" tabIndex={-1} role="region" aria-labelledby="identity-title" className="scroll-mt-24 bb-panel min-w-0 p-4 sm:p-6 space-y-6">
 
         {/* Basic Info */}
         <div className="flex flex-col gap-4">
           <div className="flex justify-between items-center">
-            <h3 className="text-lg font-bold text-bone-100">Pup Identity</h3>
+            <h3 id="identity-title" className="bb-ribbon px-3 py-1.5 text-lg">Pup Identity</h3>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="pupName" className="block text-xs font-medium text-slate-400 mb-1">
+              <label htmlFor="pupName" className="block text-xs font-medium text-neutral-400 mb-1">
                 Pup Name <span className="text-red-400">*</span>
               </label>
               <input
-                id="pupName"
+                id="pupName" {...fieldProps("pupName")}
                 type="text"
                 autoComplete="off"
                 value={card.name}
@@ -554,134 +519,44 @@ const CardForm: React.FC<CardFormProps> = ({
                 required
                 minLength={2}
                 maxLength={20}
-                className={`w-full bg-slate-900 border rounded-md px-3 sm:py-1.5 py-3 sm:text-xs text-base text-bone-50 focus:border-bone-400 focus:outline-none ${!card.name ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-slate-700'
-                  }`}
+                className={control}
                 placeholder="Enter pup name (e.g. Rex)"
               />
-              {!card.name && <p className="text-[10px] text-red-500 mt-1 font-bold animate-pulse">Required field</p>}
-              <p className="text-[11px] text-slate-500 mt-1 italic">
+              {feedback("pupName")}
+              <p className="text-xs text-neutral-400 mt-1 italic">
                 Just the name — e.g. 'Joker', not 'Pup Joker' or 'Pup Joker NL'. No prefix or suffix.
               </p>
             </div>
             <div>
-              <label htmlFor="hoodColor" className="block text-xs font-medium text-slate-400 mb-1">
+              <label htmlFor="hoodColor" className="block text-xs font-medium text-neutral-400 mb-1">
                 Hood Color <span className="text-red-400">*</span>
               </label>
               <select
                 id="hoodColor"
                 autoComplete="off"
                 value={card.hoodColor}
-                onChange={(e) => handleChange('hoodColor', e.target.value)}
+                onChange={(e) => handleChange('hoodColor', e.target.value as HoodColor)}
                 required
-                className="w-full bg-slate-900 border border-slate-700 rounded-md px-2 sm:py-1.5 py-3 sm:text-xs text-base text-bone-50 focus:border-bone-400 focus:outline-none"
+                className={control}
               >
                 {Object.values(HoodColor).map(c => <option key={c} value={c}>{c}</option>)}
               </select>
-              <p className="text-[11px] text-slate-500 mt-1 italic">
+              <p className="text-xs text-neutral-400 mt-1 italic">
                 The color you identify as. Choose "Multi" if you don't fit one group (like red vs blue).
               </p>
             </div>
 
             {/* Image Adjustments - Moved here by user request */}
             <div className="md:col-span-2 space-y-4">
-              <div className={`mt-2 bg-slate-900/40 p-3 rounded-lg border ${!card.imageUrl ? 'opacity-30 pointer-events-none' : 'border-slate-700'} space-y-4`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ImageIcon size={12} className="text-slate-500" />
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Crop & Position</label>
-                  </div>
-                  <div className="flex gap-3 items-center">
-                    <button
-                      type="button"
-                      onClick={() => setShowCropModal(true)}
-                      className="sm:hidden flex items-center gap-1.5 text-[10px] bg-bone-500 text-slate-950 px-3 py-2 rounded font-black uppercase tracking-tighter"
-                    >
-                      <ImageIcon size={12} />
-                      Edit Position
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleChange('imageZoom', 1);
-                        handleChange('imagePosition', { x: 0, y: 0 });
-                      }}
-                      className="text-[9px] text-slate-500 hover:text-white underline decoration-slate-700"
-                    >
-                      Reset View
-                    </button>
-                  </div>
-                </div>
-
-                <div className="hidden sm:grid grid-cols-1 gap-4 overflow-hidden">
-                  <div className="flex flex-col gap-4">
-                    {/* Zoom Slider */}
-                    <div>
-                      <label htmlFor="imageZoomSlider" className="flex justify-between text-[10px] text-slate-500 mb-1.5 font-bold">
-                        <span>ZOOM</span>
-                        <span className="text-bone-400">{Math.round((card.imageZoom || 1) * 100)}%</span>
-                      </label>
-                      <input
-                        id="imageZoomSlider"
-                        type="range"
-                        min="1"
-                        max="4"
-                        step="0.01"
-                        value={card.imageZoom || 1}
-                        onChange={(e) => handleChange('imageZoom', parseFloat(e.target.value))}
-                        className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-bone-500 hover:accent-bone-400 transition-all"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      {/* X Position */}
-                      <div>
-                        <label htmlFor="imagePosX" className="flex justify-between text-[10px] text-slate-500 mb-1.5 font-bold">
-                          <span>POS X</span>
-                          <span className="text-bone-400">{(card.imagePosition?.x || 0)}%</span>
-                        </label>
-                        <input
-                          id="imagePosX"
-                          type="range"
-                          min="-100"
-                          max="100"
-                          step="1"
-                          value={card.imagePosition?.x || 0}
-                          onChange={(e) => handleChange('imagePosition', { ...(card.imagePosition || { x: 0, y: 0 }), x: parseInt(e.target.value) })}
-                          className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-bone-500 hover:accent-bone-400 transition-all"
-                        />
-                      </div>
-
-                      {/* Y Position */}
-                      <div>
-                        <label htmlFor="imagePosY" className="flex justify-between text-[10px] text-slate-500 mb-1.5 font-bold">
-                          <span>POS Y</span>
-                          <span className="text-bone-400">{(card.imagePosition?.y || 0)}%</span>
-                        </label>
-                        <input
-                          id="imagePosY"
-                          type="range"
-                          min="-100"
-                          max="100"
-                          step="1"
-                          value={card.imagePosition?.y || 0}
-                          onChange={(e) => handleChange('imagePosition', { ...(card.imagePosition || { x: 0, y: 0 }), y: parseInt(e.target.value) })}
-                          className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-bone-500 hover:accent-bone-400 transition-all"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
               {/* Upload Image Section - Moved right below Crop & Position */}
-              <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50 shadow-inner">
-                <label htmlFor="imageUrl" className="block text-[10px] font-black text-slate-500 mb-2 uppercase tracking-widest">
-                  1. Choose Your Image <span className="text-red-400">*</span>
+              <div className="rounded-lg border border-dashed border-neutral-500 bg-neutral-950 p-4">
+                <label htmlFor="imageUrl" className="block text-xs font-black text-neutral-400 mb-2 uppercase tracking-widest">
+                  Choose your image <span className="text-red-400">*</span>
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1">
                     <input
-                      id="imageUrl"
+                      id="imageUrl" {...fieldProps("imageUrl")}
                       type="url"
                       autoComplete="off"
                       placeholder="Paste Image URL..."
@@ -692,49 +567,136 @@ const CardForm: React.FC<CardFormProps> = ({
                         handleChange('imageUrl', e.target.value);
                       }}
                       required
-                      className={`w-full bg-slate-950 border rounded-lg px-4 sm:py-1.5 py-3 sm:text-xs text-sm text-white focus:border-bone-400 focus:ring-1 focus:ring-bone-400/20 outline-none transition-all ${!card.imageUrl ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-slate-700'
-                        }`}
+                      className={control}
                     />
-                    {!card.imageUrl && <p className="text-[10px] text-red-500 mt-1 font-bold animate-pulse">Please upload or paste an image</p>}
+                    {feedback("imageUrl")}
                   </div>
                   <div className="flex gap-2">
-                    <label htmlFor="imageFileUpload" className="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-700 text-bone-200 sm:px-3 px-5 sm:py-1.5 py-3 rounded-lg cursor-pointer border border-slate-600 flex items-center justify-center gap-2 transition-all active:scale-95 group" title="Upload Image">
-                      <Upload size={16} className="group-hover:translate-y-[-1px] transition-transform" />
-                      <span className="text-xs font-bold uppercase tracking-tight sm:hidden">Upload</span>
-                      <input id="imageFileUpload" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                    <label htmlFor="imageFileUpload" className="bb-secondary relative focus-within:outline focus-within:outline-2 focus-within:outline-[#00fb01] flex-1 sm:flex-none cursor-pointer flex items-center gap-2 group" title="Upload Image">
+                      <Upload size={16} aria-hidden="true" />
+                      <span className="text-xs font-bold uppercase tracking-tight">Upload</span>
+                      <input id="imageFileUpload" type="file" accept="image/*" aria-invalid={!!imageUploadError} aria-describedby={imageUploadError ? "upload-error" : undefined} className="sr-only" onChange={handleImageUpload} />
                     </label>
                   </div>
                 </div>
-                {imageUploadError && <p className="text-[10px] text-red-400 mt-2 font-bold flex items-center gap-1"><AlertCircle size={10} /> {imageUploadError}</p>}
-                <p className="text-[10px] text-slate-500 mt-2 italic flex items-center gap-1">
+                {imageUploadError && <p id="upload-error" role="alert" className="text-xs text-red-400 mt-2 font-bold flex items-center gap-1"><AlertCircle size={10} /> {imageUploadError}</p>}
+                <p className="text-xs text-neutral-400 mt-2 italic flex items-center gap-1">
                   <Info size={10} /> Tip: Use a vertical portrait. Photos up to 20MB are optimized automatically before sending.
                 </p>
               </div>
+              <fieldset disabled={!card.imageUrl} aria-labelledby="crop-controls-title" className="min-w-0 space-y-3 rounded-lg border border-neutral-700 p-3">
+                <div className="flex flex-wrap items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ImageIcon size={12} className="text-neutral-400" />
+                    <span id="crop-controls-title" className="text-xs font-black text-neutral-400 uppercase tracking-widest">Crop & Position</span>
+                  </div>
+                  <div className="flex gap-3 items-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowCropModal(true)}
+                      className="min-h-11 sm:hidden flex items-center gap-1.5 text-xs bg-[#00fb01] text-black px-3 py-2 rounded font-black uppercase tracking-tighter"
+                    >
+                      <ImageIcon size={12} />
+                      Edit Position
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCard({ ...card, imageZoom: 1, imagePosition: { x: 0, y: 0 } });
+                      }}
+                      className="min-h-11 text-xs text-neutral-400 hover:text-white underline decoration-neutral-700"
+                    >
+                      Reset View
+                    </button>
+                  </div>
+                </div>
+
+                <div className="hidden sm:grid grid-cols-1 gap-4 overflow-hidden">
+                  <div className="flex flex-col gap-4">
+                    {/* Zoom Slider */}
+                    <div>
+                      <label htmlFor="imageZoomSlider" className="flex justify-between text-xs text-neutral-400 mb-1.5 font-bold">
+                        <span>ZOOM</span>
+                        <span className="text-neutral-300">{Math.round((card.imageZoom || 1) * 100)}%</span>
+                      </label>
+                      <input
+                        id="imageZoomSlider"
+                        type="range"
+                        min="1"
+                        max="4"
+                        step="0.01"
+                        value={card.imageZoom || 1}
+                        onChange={(e) => handleChange('imageZoom', parseFloat(e.target.value))}
+                        className="w-full min-h-11 cursor-pointer accent-[#00fb01]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      {/* X Position */}
+                      <div>
+                        <label htmlFor="imagePosX" className="flex justify-between text-xs text-neutral-400 mb-1.5 font-bold">
+                          <span>POS X</span>
+                          <span className="text-neutral-300">{(card.imagePosition?.x || 0)}%</span>
+                        </label>
+                        <input
+                          id="imagePosX"
+                          type="range"
+                          min="-100"
+                          max="100"
+                          step="1"
+                          value={card.imagePosition?.x || 0}
+                          onChange={(e) => handleChange('imagePosition', { ...(card.imagePosition || { x: 0, y: 0 }), x: parseInt(e.target.value) })}
+                          className="w-full min-h-11 cursor-pointer accent-[#00fb01]"
+                        />
+                      </div>
+
+                      {/* Y Position */}
+                      <div>
+                        <label htmlFor="imagePosY" className="flex justify-between text-xs text-neutral-400 mb-1.5 font-bold">
+                          <span>POS Y</span>
+                          <span className="text-neutral-300">{(card.imagePosition?.y || 0)}%</span>
+                        </label>
+                        <input
+                          id="imagePosY"
+                          type="range"
+                          min="-100"
+                          max="100"
+                          step="1"
+                          value={card.imagePosition?.y || 0}
+                          onChange={(e) => handleChange('imagePosition', { ...(card.imagePosition || { x: 0, y: 0 }), y: parseInt(e.target.value) })}
+                          className="w-full min-h-11 cursor-pointer accent-[#00fb01]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                {!card.imageUrl && <p className="bb-muted text-sm">Choose an image to enable positioning.</p>}
+              </fieldset>
             </div>
           </div>
 
           {/* Layout Controls */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+          <div className="bb-panel grid grid-cols-1 md:grid-cols-2 gap-4 p-3">
             <div>
-              <label htmlFor="namePosition" className="block text-[10px] font-medium text-slate-400 mb-1 uppercase">Name Position</label>
+              <label htmlFor="namePosition" className="block text-xs font-medium text-neutral-400 mb-1 uppercase">Name Position</label>
               <select
                 id="namePosition"
                 autoComplete="off"
                 value={card.namePosition}
                 onChange={(e) => handleChange('namePosition', e.target.value as CardPosition)}
-                className="w-full bg-slate-950 border border-slate-600 rounded px-2 py-1.5 text-xs text-white focus:border-bone-400 outline-none"
+                className={control}
               >
                 {POSITION_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
               </select>
             </div>
             <div>
-              <label htmlFor="statsPosition" className="block text-[10px] font-medium text-slate-400 mb-1 uppercase">Stats Position</label>
+              <label htmlFor="statsPosition" className="block text-xs font-medium text-neutral-400 mb-1 uppercase">Stats Position</label>
               <select
                 id="statsPosition"
                 autoComplete="off"
                 value={card.statsPosition}
-                onChange={(e) => handleChange('statsPosition', e.target.value)}
-                className="w-full bg-slate-950 border border-slate-600 rounded px-2 py-1.5 text-xs text-white focus:border-bone-400 outline-none"
+                onChange={(e) => handleChange('statsPosition', e.target.value as CardPosition)}
+                className={control}
               >
                 {POSITION_OPTIONS.map(opt => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -744,17 +706,19 @@ const CardForm: React.FC<CardFormProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Height Inputs                 */}
-            <div className={`bg-slate-900/50 p-4 rounded-lg border ${!card.height ? 'border-red-500/50' : 'border-slate-700'}`}>
-              <label htmlFor="heightMeters" className="block text-xs font-medium text-slate-400 mb-3 uppercase">
-                Height (Meters) <span className="text-red-400">*</span>
-              </label>
+            <div className="min-w-0">
+              <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-2">
+                <label htmlFor={heightUnit === 'metric' ? 'heightMeters' : 'heightFeet'} className="text-sm font-bold">Height <span className="text-red-400">*</span></label>
+                <div role="group" aria-label="Height units" className="inline-flex rounded-full border border-neutral-600 bg-neutral-950">
+                  {(['metric', 'imperial'] as const).map(unit => <button key={unit} type="button" aria-pressed={heightUnit === unit} onClick={() => setHeightUnit(unit)} className="min-h-11 rounded-full px-3 text-xs font-bold text-neutral-300 aria-pressed:bg-[#00fb01] aria-pressed:text-black">{unit === 'metric' ? 'Meters' : 'Ft / in'}</button>)}
+                </div>
+              </div>
               <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-500 w-12">Meters:</span>
+                {heightUnit === 'metric' ? <div className="flex items-center gap-2">
                   <input
-                    id="heightMeters"
+                    id="heightMeters" {...fieldProps("heightMeters")}
                     type="number"
+                    inputMode="decimal"
                     autoComplete="off"
                     placeholder="1.78"
                     step="0.01"
@@ -763,20 +727,14 @@ const CardForm: React.FC<CardFormProps> = ({
                     value={cm}
                     onChange={(e) => updateHeightFromM(e.target.value)}
                     required
-                    className={`flex-1 bg-slate-950 border rounded px-3 sm:py-1.5 py-3 sm:text-xs text-base text-white focus:border-bone-400 outline-none ${!cm || parseFloat(cm) < 1.0 || parseFloat(cm) > 2.5 ? 'border-red-500 text-red-100 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-slate-600'}`}
+                    className={control}
                   />
-                  {!cm && <p className="text-[10px] text-red-500 mt-1 font-bold">Required</p>}
-                  <span className="text-sm text-slate-500">m</span>
-                </div>
-                {parseFloat(cm) > 0 && (parseFloat(cm) < 1.0 || parseFloat(cm) > 2.5) && (
-                  <p className="text-[10px] text-red-400 flex items-center gap-1 pl-14">
-                    <AlertTriangle size={10} /> Looks a bit unlikely? (1.0m - 2.5m)
-                  </p>
-                )}
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-500 w-12">Feet:</span>
+
+                  <span className="text-sm text-neutral-400">m</span>
+                </div> : <div className="flex items-center gap-2">
                   <input
-                    id="heightFeet"
+                    aria-label="Height in feet" id="heightFeet"
+                    {...fieldProps('heightMeters')} inputMode="numeric" required
                     type="number"
                     autoComplete="off"
                     placeholder="5"
@@ -784,11 +742,12 @@ const CardForm: React.FC<CardFormProps> = ({
                     max="8"
                     value={ft}
                     onChange={(e) => updateHeightFromFtIn(e.target.value, inch)}
-                    className="w-16 bg-slate-950 border border-slate-600 rounded px-3 sm:py-2 py-3 sm:text-sm text-base text-white focus:border-bone-400 outline-none"
+                    className={control}
                   />
-                  <span className="text-sm text-slate-500">ft</span>
+                  <span className="text-sm text-neutral-400">ft</span>
                   <input
-                    id="heightInches"
+                    aria-label="Additional inches" id="heightInches"
+                    {...fieldProps('heightMeters')} inputMode="numeric"
                     type="number"
                     autoComplete="off"
                     placeholder="10"
@@ -796,100 +755,55 @@ const CardForm: React.FC<CardFormProps> = ({
                     max="11"
                     value={inch}
                     onChange={(e) => updateHeightFromFtIn(ft, e.target.value)}
-                    className="w-16 bg-slate-950 border border-slate-600 rounded px-3 sm:py-2 py-3 sm:text-sm text-base text-white focus:border-bone-400 outline-none"
+                    className={control}
                   />
-                  <span className="text-sm text-slate-500">in</span>
-                </div>
+                  <span className="text-sm text-neutral-400">in</span>
+                </div>}
+                {feedback('heightMeters')}
+                {card.height && !issues.heightMeters && <p className="text-sm text-neutral-300">≈ {heightUnit === 'metric' ? `${ft} ft ${inch} in` : `${cm} m`}</p>}
               </div>
             </div>
 
-            <div className={`bg-slate-900/50 p-4 rounded-2xl border ${!card.shoeSize ? 'border-red-500/50' : 'border-slate-700/60'}`}>
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                  Shoe Size <span className="text-red-400">*</span>
-                </p>
-                {card.shoeSize && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-bone-500/15 border border-bone-500/30 px-3 py-1 text-xs font-black text-bone-300 tracking-wide">
-                    <span className="h-1.5 w-1.5 rounded-full bg-bone-400" />
-                    EU {card.shoeSize}
-                  </div>
-                )}
-              </div>
-              <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-700/50 bg-slate-950/50">
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-slate-900/90 backdrop-blur-sm text-slate-500 uppercase tracking-widest">
-                    <tr>
-                      <th className="px-4 py-2.5 font-semibold text-[10px]">EU</th>
-                      <th className="px-4 py-2.5 font-semibold text-[10px]">UK</th>
-                      <th className="px-4 py-2.5 font-semibold text-[10px]">US</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {SHOE_SIZE_ROWS.map((size) => {
-                      const isSelected = card.shoeSize === size.eu;
-
-                      return (
-                        <tr key={size.eu} className="border-t border-slate-800/60">
-                          <td colSpan={3} className="p-0">
-                            <button
-                              type="button"
-                              aria-pressed={isSelected}
-                              onClick={() => handleChange('shoeSize', size.eu)}
-                              className={`grid w-full grid-cols-3 px-4 py-2.5 text-left transition-all duration-150 ${isSelected ? 'bg-bone-500 text-slate-950 font-black shadow-[0_0_15px_rgba(217,119,6,0.25)]' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}`}
-                            >
-                              <span className="flex items-center gap-2">
-                                {isSelected && (
-                                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                  </svg>
-                                )}
-                                {size.eu}
-                              </span>
-                              <span className="flex items-center">{size.uk}</span>
-                              <span className="flex items-center">{size.us}</span>
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              {!card.shoeSize && <p className="text-[10px] text-red-500 mt-2 font-bold">Required</p>}
+            <div className="min-w-0">
+              <label htmlFor="shoeSize" className="mb-2 flex items-center gap-1 text-sm font-bold md:min-h-11">Shoe size <span className="text-red-400">*</span></label>
+              <select id="shoeSize" {...fieldProps('shoeSize')} className={control} required value={card.shoeSize} onChange={event => handleChange('shoeSize', event.target.value)}>
+                <option value="" disabled>Select your size</option>
+                {SHOE_SIZE_ROWS.map(size => <option key={size.eu} value={size.eu}>EU {size.eu} · UK {size.uk} · US {size.us}</option>)}
+              </select>
+              {feedback('shoeSize')}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="pawsday" className="block text-[10px] font-medium text-slate-400 mb-1 uppercase">
+              <label htmlFor="pawsday" className="block text-xs font-medium text-neutral-400 mb-1 uppercase">
                 Pawsday - Puppy Birthday (YYYY.MM) <span className="text-red-400">*</span>
               </label>
               <input
-                id="pawsday"
+                id="pawsday" {...fieldProps("pawsday")}
                 type="text"
                 autoComplete="off"
                 placeholder="2021.05"
                 pattern="\d{4}\.\d{2}"
                 value={card.birthdate}
                 onChange={(e) => handlePawsdayChange(e.target.value)}
-                onBlur={handlePawsdayBlur}
+
                 required
-                className={`w-full bg-slate-900 border rounded-md px-2 py-1.5 text-xs text-white focus:border-bone-400 focus:outline-none ${!card.birthdate || !/^\d{4}\.\d{2}$/.test(card.birthdate) ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-slate-700'
-                  }`}
+                className={control}
               />
-              {!card.birthdate && <p className="text-[10px] text-red-500 mt-1 font-bold animate-pulse">Required</p>}
-              <p className="text-[10px] text-slate-500 mt-1 italic">
+              {feedback("pawsday")}
+              <p className="text-xs text-neutral-400 mt-1 italic">
                 This should be the date you were born as a puppy (your pup pawsday), not your real birth date.
               </p>
             </div>
             <div>
-              <label htmlFor="country" className="block text-[10px] font-medium text-slate-400 mb-1 uppercase">
+              <label htmlFor={isCustomCountry ? "customCountryCode" : "country"} className="block text-xs font-medium text-neutral-400 mb-1 uppercase">
                 Country <span className="text-red-400">*</span>
               </label>
-              <div className="flex gap-2">
+              <div className="space-y-2">
                 {!isCustomCountry ? (
                   <select
-                    id="country"
+                    id="country" {...fieldProps("country")}
                     autoComplete="off"
                     value={card.country}
                     onChange={(e) => {
@@ -901,8 +815,7 @@ const CardForm: React.FC<CardFormProps> = ({
                       }
                     }}
                     required
-                    className={`w-full bg-slate-900 border rounded-md px-2 py-1.5 text-xs text-white focus:border-bone-400 focus:outline-none ${!card.country ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-slate-700'
-                      }`}
+                    className={control}
                   >
                     <option value="">Select...</option>
                     {COUNTRIES.map((c) => (
@@ -916,110 +829,109 @@ const CardForm: React.FC<CardFormProps> = ({
                   <div className="flex flex-col gap-1 w-full">
                     <div className="flex gap-1">
                       <input
-                        id="customCountryCode"
+                        required aria-label="Custom country code" id="customCountryCode" {...fieldProps("country")}
                         type="text"
                         autoComplete="off"
                         placeholder="Country Code (e.g. FR, DE)"
-                        className={`w-full bg-slate-900 border rounded-md px-2 py-1.5 text-xs text-white focus:border-bone-400 focus:outline-none ${!card.country ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-slate-700'
-                          }`}
+                        className={control}
                         value={card.country}
                         onChange={(e) => handleChange('country', e.target.value.toUpperCase().slice(0, 3))}
                       />
                       <button
                         type="button"
                         onClick={() => setIsCustomCountry(false)}
-                        className="px-2 py-1 text-xs bg-slate-800 text-slate-400 rounded hover:text-white"
+                        className="px-2 py-1 text-xs bg-neutral-800 text-neutral-400 rounded hover:text-white"
                       >
                         Reset
                       </button>
                     </div>
                   </div>
                 )}
-                {!card.country && <p className="text-[10px] text-red-500 mt-1 font-bold animate-pulse">Required</p>}
+                {feedback("country")}
               </div>
             </div>
           </div>
 
           <div>
-            <label htmlFor="socialLink" className="block text-[10px] font-medium text-slate-400 mb-1 uppercase">
+            <label htmlFor="socialLink" className="block text-xs font-medium text-neutral-400 mb-1 uppercase">
               Social Link <span className="text-red-400">*</span>
             </label>
             <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-4">
-                <label className="flex items-center gap-2 cursor-pointer bg-slate-900 border border-slate-700 px-3 py-2 rounded-lg hover:bg-slate-800 transition-colors">
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="min-h-11 flex items-center gap-2 cursor-pointer bg-neutral-900 border border-neutral-700 px-3 py-2 rounded-lg hover:bg-neutral-800 transition-colors">
                   <input
                     type="radio"
                     name="socialPlatform"
                     checked={socialPlatform === 'instagram'}
                     onChange={() => setSocialPlatform('instagram')}
-                    className="w-4 h-4 accent-purple-500"
+                    className="w-4 h-4 accent-[#00fb01]"
                   />
-                  <Instagram size={14} className="text-purple-400" />
-                  <span className="text-xs text-slate-300 font-bold">Instagram</span>
+                  <Instagram size={14} className="text-neutral-300" />
+                  <span className="text-xs text-neutral-300 font-bold">Instagram</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer bg-slate-900 border border-slate-700 px-3 py-2 rounded-lg hover:bg-slate-800 transition-colors">
+                <label className="min-h-11 flex items-center gap-2 cursor-pointer bg-neutral-900 border border-neutral-700 px-3 py-2 rounded-lg hover:bg-neutral-800 transition-colors">
                   <input
                     type="radio"
                     name="socialPlatform"
                     checked={socialPlatform === 'other'}
                     onChange={() => setSocialPlatform('other')}
-                    className="w-4 h-4 accent-blue-500"
+                    className="w-4 h-4 accent-[#00fb01]"
                   />
-                  <Globe size={14} className="text-blue-400" />
-                  <span className="text-xs text-slate-300 font-bold">Other</span>
+                  <Globe size={14} className="text-neutral-300" />
+                  <span className="text-xs text-neutral-300 font-bold">Other</span>
                 </label>
               </div>
               <input
-                id="socialLink"
+                id="socialLink" {...fieldProps("socialLink")}
                 type="text"
                 autoComplete="off"
                 placeholder={socialPlatform === 'instagram' ? "@username" : "linktr.ee/..."}
                 value={card.socialLink}
                 onChange={(e) => handleChange('socialLink', e.target.value)}
                 required
-                className={`w-full bg-slate-900 border rounded-md px-3 sm:py-1.5 py-3 sm:text-xs text-base text-white focus:border-bone-400 focus:outline-none ${!card.socialLink ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.1)]' : 'border-slate-700'
-                  }`}
+                className={control}
               />
-              {!card.socialLink && <p className="text-[10px] text-red-500 mt-1 font-bold animate-pulse">Required field</p>}
+              {feedback("socialLink")}
             </div>
           </div>
 
           {/* Contact Preference */}
           <div>
-            <label className="block text-[10px] font-medium text-slate-400 mb-1 uppercase">
+            <label className="block text-xs font-medium text-neutral-400 mb-1 uppercase">
               How to contact you
             </label>
-            <p className="text-[10px] text-purple-400 mb-2">
+            <p className="text-xs text-neutral-300 mb-2">
               We prefer Instagram — Telegram only if you don't have Instagram.
             </p>
             <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-4">
-                <label className={`flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-colors ${contactPlatform === 'instagram' ? 'bg-purple-900/30 border-purple-500/60' : 'bg-slate-900 border-slate-700 hover:bg-slate-800'}`}>
+              <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+                <label className={`min-h-11 flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-colors ${contactPlatform === 'instagram' ? 'bg-neutral-800 border-neutral-600' : 'bg-neutral-900 border-neutral-700 hover:bg-neutral-800'}`}>
                   <input
                     type="radio"
                     name="contactPlatform"
                     checked={contactPlatform === 'instagram'}
                     onChange={() => setContactPlatform('instagram')}
-                    className="w-4 h-4 accent-purple-500"
+                    className="w-4 h-4 accent-[#00fb01]"
                   />
-                  <Instagram size={14} className="text-purple-400" />
-                  <span className="text-xs text-slate-300 font-bold">Instagram</span>
-                  <span className="text-[10px] text-purple-400 font-semibold">Preferred</span>
+                  <Instagram size={14} className="text-neutral-300" />
+                  <span className="text-xs text-neutral-300 font-bold">Instagram</span>
+                  <span className="text-xs text-neutral-300 font-semibold">Preferred</span>
                 </label>
-                <label className={`flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-colors ${contactPlatform === 'telegram' ? 'bg-sky-900/30 border-sky-500/60' : 'bg-slate-900 border-slate-700 hover:bg-slate-800'}`}>
+                <label className={`min-h-11 flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-colors ${contactPlatform === 'telegram' ? 'bg-neutral-800 border-neutral-600' : 'bg-neutral-900 border-neutral-700 hover:bg-neutral-800'}`}>
                   <input
                     type="radio"
                     name="contactPlatform"
                     checked={contactPlatform === 'telegram'}
                     onChange={() => setContactPlatform('telegram')}
-                    className="w-4 h-4 accent-sky-400"
+                    className="w-4 h-4 accent-[#00fb01]"
                   />
-                  <span className="text-sky-400 font-bold text-xs">✈</span>
-                  <span className="text-xs text-slate-300 font-bold">Telegram</span>
+                  <span className="text-neutral-300 font-bold text-xs">✈</span>
+                  <span className="text-xs text-neutral-300 font-bold">Telegram</span>
                 </label>
               </div>
               {contactPlatform === 'telegram' && (
                 <div className="space-y-1">
+                  <label htmlFor="telegramHandle" className="text-sm font-bold">Telegram handle</label>
                   <input
                     id="telegramHandle"
                     type="text"
@@ -1027,13 +939,14 @@ const CardForm: React.FC<CardFormProps> = ({
                     placeholder="@telegram_username"
                     value={card.telegramHandle || ''}
                     onChange={(e) => handleChange('telegramHandle', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 sm:py-1.5 py-3 sm:text-xs text-base text-white focus:border-bone-400 focus:outline-none"
+                    className={control}
                   />
-                  <p className="text-[10px] text-sky-500/70">Only if you really don't have Instagram.</p>
+                  <p className="text-xs text-neutral-300">Only if you really don't have Instagram.</p>
                 </div>
               )}
               {contactPlatform === 'instagram' && socialPlatform === 'other' && (
                 <div className="space-y-1">
+                  <label htmlFor="instagramHandle" className="text-sm font-bold">Instagram handle</label>
                   <input
                     id="instagramHandle"
                     type="text"
@@ -1041,9 +954,9 @@ const CardForm: React.FC<CardFormProps> = ({
                     placeholder="@instagram_username"
                     value={card.instagramHandle || ''}
                     onChange={(e) => handleChange('instagramHandle', e.target.value)}
-                    className="w-full bg-slate-900 border border-purple-700/60 rounded-md px-3 sm:py-1.5 py-3 sm:text-xs text-base text-white focus:border-purple-400 focus:outline-none"
+                    className={control}
                   />
-                  <p className="text-[10px] text-purple-500/70">Your Linktree is set as social — enter your Instagram so we can contact you.</p>
+                  <p className="text-xs text-neutral-300">Your Linktree is set as social — enter your Instagram so we can contact you.</p>
                 </div>
               )}
             </div>
@@ -1051,146 +964,59 @@ const CardForm: React.FC<CardFormProps> = ({
 
         </div>
 
-        {/* BONE MATRIX */}
-        <div className={`p-4 rounded-lg border ${isOverLimit ? 'bg-red-950/30 border-red-500/50' : 'bg-slate-900/50 border-slate-700'}`}>
-          <div className="flex justify-between items-center mb-4">
-            <h4 className="text-sm font-bold text-slate-300">Bone Values</h4>
-            <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border ${isOverLimit ? 'bg-red-900/50 border-red-500 text-red-200' : 'bg-slate-800 border-slate-600 text-bone-200'}`}>
-              {isOverLimit && <AlertCircle size={12} />}
-              <span>{totalBones} / 70 Max</span>
-            </div>
+        </div>
+        <section hidden={step !== 'bones'} id="bones" tabIndex={-1} aria-labelledby="bones-title" className="bb-panel scroll-mt-24 min-w-0 p-4 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h3 id="bones-title" className="bb-ribbon px-3 py-1.5 text-lg">Bone values</h3>
+            <span className="text-sm font-bold tabular-nums">{totalBones} / 70 max</span>
           </div>
-
-          <div className="space-y-4">
-            {/* Unified Grid: 2 columns to ensure fit */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-              {/* GEAR GROUP A */}
-              <div className="space-y-1.5">
-                <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-700 pb-1">Gear Group A</h5>
-                {[...GEAR_CATEGORIES].slice(0, 4).map(item => (
-                  <div key={item} className="flex items-center justify-between gap-1.5 group relative">
-                    <div className="flex items-center gap-1 flex-shrink-0" style={{ maxWidth: '85px' }}>
-                      <span className="text-[11px] text-slate-400 truncate font-semibold">{item}</span>
-                      <button type="button" onClick={() => setActiveInfo(activeInfo === item ? null : item)} className="focus:outline-none p-1 -m-1">
-                        <Info size={14} className={`${activeInfo === item ? 'text-bone-300' : 'text-slate-600'} cursor-help hover:text-slate-300`} />
-                      </button>
+          <div className="grid min-w-0 gap-y-10 sm:grid-cols-2 sm:gap-x-10 sm:gap-y-12">
+            {([
+              ['Gear Group A', 'gear', GEAR_CATEGORIES.slice(0, 4)],
+              ['Gear Group B', 'gear', GEAR_CATEGORIES.slice(4)],
+              ['Into Group A', 'kinks', KINKS_CATEGORIES.slice(0, 6)],
+              ['Into Group B', 'kinks', KINKS_CATEGORIES.slice(6)],
+            ] as const).map(([title, category, items]) => (
+              <div key={title} className="min-w-0">
+                <h4 className="border-b border-neutral-600 pb-2 text-xs font-bold uppercase tracking-widest text-neutral-300">{title}</h4>
+                {items.map(item => {
+                  const value = card[category][item] || 0;
+                  const expanded = activeInfo === item;
+                   return <fieldset key={item} className="mt-2 min-w-0 max-w-[16.5rem]">
+                    <legend className="sr-only">{item}, bone value</legend>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button type="button" aria-label={`About ${item}`} aria-expanded={expanded} onClick={() => setActiveInfo(expanded ? null : item)} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold">{item} <Info size={15}/></button>
+                      <span className="text-xs tabular-nums text-neutral-300">{value} / 5</span>
                     </div>
-                    <div className="flex gap-1 bg-slate-800/30 rounded p-1 flex-shrink-0">
-                      {[0, 1, 2, 3, 4, 5].map(v => (
-                        <button key={v} onClick={() => handleMatrixChange('gear', item, v)} className={`w-7 h-7 sm:w-5 sm:h-5 rounded flex items-center justify-center border border-transparent ${(card.gear[item] || 0) >= v && v > 0 ? 'bg-bone-200 text-slate-900 border-bone-100' : 'text-slate-600 bg-slate-900/50'}`}>
-                          {v === 0 ? <span className="text-[10px] font-bold">x</span> : <Bone size={10} className="fill-current" />}
-                        </button>
-                      ))}
+                    {expanded && <p className="mb-2 border-l-2 border-[#00fb01] pl-3 text-sm text-neutral-300">{KINK_DESCRIPTIONS[item] || GEAR_DESCRIPTIONS[item]}</p>}
+                     <div className="grid grid-cols-6">
+                       {[0,1,2,3,4,5].map(v => <label key={v} className="group relative flex min-h-11 min-w-0 cursor-pointer items-center justify-center">
+                        <input type="radio" name={`bones-${item}`} checked={value === v} aria-label={`${item}: ${v} bones`} onChange={() => handleMatrixChange(category, item, v)} className="sr-only" />
+                         <span className={`flex h-8 w-[calc(100%-4px)] max-w-9 items-center justify-center rounded border text-xs group-has-[:focus-visible]:outline group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-[#00fb01] ${v > 0 && v <= value ? 'border-[#365c2e] bg-[#213a1e] text-[#a4ed91]' : 'border-neutral-600 bg-neutral-950 text-neutral-300'}`}>
+                           {v === 0 ? '0' : <Bone size={15} className={v <= value ? 'fill-current' : ''} />}
+                         </span>
+                      </label>)}
                     </div>
-                  </div>
-                ))}
-                <div className="md:hidden">{renderInfoPanel([...GEAR_CATEGORIES].slice(0, 4))}</div>
+                  </fieldset>;
+                })}
               </div>
-
-              {/* GEAR GROUP B */}
-              <div className="space-y-1.5">
-                <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-700 pb-1">Gear Group B</h5>
-                {[...GEAR_CATEGORIES].slice(4).map(item => (
-                  <div key={item} className="flex items-center justify-between gap-1.5 group relative">
-                    <div className="flex items-center gap-1 flex-shrink-0" style={{ maxWidth: '85px' }}>
-                      <span className="text-[11px] text-slate-400 truncate font-semibold">{item}</span>
-                      <button type="button" onClick={() => setActiveInfo(activeInfo === item ? null : item)} className="focus:outline-none p-1 -m-1">
-                        <Info size={14} className={`${activeInfo === item ? 'text-bone-300' : 'text-slate-600'} cursor-help hover:text-slate-300`} />
-                      </button>
-                    </div>
-                    <div className="flex gap-1 bg-slate-800/30 rounded p-1 flex-shrink-0">
-                      {[0, 1, 2, 3, 4, 5].map(v => (
-                        <button key={v} onClick={() => handleMatrixChange('gear', item, v)} className={`w-7 h-7 sm:w-5 sm:h-5 rounded flex items-center justify-center border border-transparent ${(card.gear[item] || 0) >= v && v > 0 ? 'bg-bone-200 text-slate-900 border-bone-100' : 'text-slate-600 bg-slate-900/50'}`}>
-                          {v === 0 ? <span className="text-[10px] font-bold">x</span> : <Bone size={10} className="fill-current" />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <div className="md:hidden">{renderInfoPanel([...GEAR_CATEGORIES].slice(4))}</div>
-              </div>
-
-              {/* INTO GROUP A */}
-              <div className="space-y-1.5">
-                <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-700 pb-1">Into Group A</h5>
-                {[...KINKS_CATEGORIES].slice(0, 6).map(item => (
-                  <div key={item} className="flex items-center justify-between gap-1.5 group relative">
-                    <div className="flex items-center gap-1 flex-shrink-0" style={{ maxWidth: '85px' }}>
-                      <span className="text-[11px] text-slate-400 truncate font-semibold">{item}</span>
-                      <button type="button" onClick={() => setActiveInfo(activeInfo === item ? null : item)} className="focus:outline-none p-1 -m-1">
-                        <Info size={14} className={`${activeInfo === item ? 'text-bone-300' : 'text-slate-600'} cursor-help hover:text-slate-300`} />
-                      </button>
-                    </div>
-                    <div className="flex gap-1 bg-slate-800/30 rounded p-1 flex-shrink-0">
-                      {[0, 1, 2, 3, 4, 5].map(v => (
-                        <button key={v} onClick={() => handleMatrixChange('kinks', item, v)} className={`w-7 h-7 sm:w-5 sm:h-5 rounded flex items-center justify-center border border-transparent ${(card.kinks[item] || 0) >= v && v > 0 ? 'bg-bone-200 text-slate-900 border-bone-100' : 'text-slate-600 bg-slate-900/50'}`}>
-                          {v === 0 ? <span className="text-[10px] font-bold">x</span> : <Bone size={10} className="fill-current" />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <div className="md:hidden">{renderInfoPanel([...KINKS_CATEGORIES].slice(0, 6))}</div>
-              </div>
-
-              {/* INTO GROUP B */}
-              <div className="space-y-1.5">
-                <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-700 pb-1">Into Group B</h5>
-                {[...KINKS_CATEGORIES].slice(6).map(item => (
-                  <div key={item} className="flex items-center justify-between gap-1.5 group relative">
-                    <div className="flex items-center gap-1 flex-shrink-0" style={{ maxWidth: '85px' }}>
-                      <span className="text-[11px] text-slate-400 truncate font-semibold">{item}</span>
-                      <button type="button" onClick={() => setActiveInfo(activeInfo === item ? null : item)} className="focus:outline-none p-1 -m-1">
-                        <Info size={14} className={`${activeInfo === item ? 'text-bone-300' : 'text-slate-600'} cursor-help hover:text-slate-300`} />
-                      </button>
-                    </div>
-                    <div className="flex gap-1 bg-slate-800/30 rounded p-1 flex-shrink-0">
-                      {[0, 1, 2, 3, 4, 5].map(v => (
-                        <button key={v} onClick={() => handleMatrixChange('kinks', item, v)} className={`w-7 h-7 sm:w-5 sm:h-5 rounded flex items-center justify-center border border-transparent ${(card.kinks[item] || 0) >= v && v > 0 ? 'bg-bone-200 text-slate-900 border-bone-100' : 'text-slate-600 bg-slate-900/50'}`}>
-                          {v === 0 ? <span className="text-[10px] font-bold">x</span> : <Bone size={10} className="fill-current" />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <div className="md:hidden">{renderInfoPanel([...KINKS_CATEGORIES].slice(6))}</div>
-              </div>
-
-            </div>
-
-            {/* Desktop Info Panel: Spans all columns */}
-            <div className="hidden md:block">
-              {renderInfoPanel([...GEAR_CATEGORIES, ...KINKS_CATEGORIES])}
-            </div>
+            ))}
           </div>
-
-          {/* Breakdown Summary inside Bone Values container */}
-
-          <div className="mt-4 pt-4 border-t border-slate-700/50 flex flex-wrap items-center justify-end gap-4">
-            <div className={`px-4 py-2 rounded-lg border flex items-center gap-3 shadow-inner transition-colors ${isOverLimit ? 'bg-red-900/20 border-red-500/50 text-red-200 shadow-red-900/40' : 'bg-slate-950/50 border-slate-600 text-bone-100 shadow-black'
-              }`}>
-              <div className="flex flex-col items-end">
-                <span className="text-[10px] uppercase font-bold opacity-60">Grand Total</span>
-                <span className="text-lg font-black leading-none">{totalBones} <span className="text-xs font-normal opacity-40">/ 70</span></span>
-              </div>
-              <Bone size={24} className={`${isOverLimit ? 'text-red-500' : 'text-bone-400'} fill-current`} />
-            </div>
-          </div>
-
+          <p className="mt-6 border-t border-neutral-600 pt-4 text-sm font-bold">Gear {gearTotal} + Into {kinksTotal} = {totalBones} bones</p>
+          {isOverLimit && <p role="alert" className="text-sm text-red-300">Remove {totalBones - 70} bones to reach the 70-bone limit.</p>}
           {/* DOG TRICKS SECTION */}
           {isUnder50 && (
-            <div className={`mt-4 p-4 rounded-lg border transition-colors ${card.dogTricksPermission ? 'bg-amber-950/20 border-amber-600/50' : 'bg-slate-900/50 border-slate-700'}`}>
+            <div className={`mt-4 p-4 rounded-lg border transition-colors ${card.dogTricksPermission ? 'bg-neutral-800 border-neutral-600' : 'bg-neutral-900/50 border-neutral-700'}`}>
               <div className="flex items-start gap-3 mb-3">
                 <input
                   type="checkbox"
-                  checked={card.dogTricksPermission}
+                  aria-labelledby="dog-tricks-label" aria-describedby="dog-tricks-help" checked={card.dogTricksPermission}
                   onChange={(e) => handleChange('dogTricksPermission', e.target.checked)}
-                  className="mt-1 accent-amber-500 cursor-pointer w-4 h-4"
+                  className="mt-1 accent-[#00fb01] cursor-pointer w-4 h-4"
                 />
                 <div>
-                  <h5 className="text-xs font-bold text-amber-200">Bones Under 50 Balance</h5>
-                  <p className="text-[10px] text-amber-400/80 leading-tight mt-0.5">
+                  <h5 id="dog-tricks-label" className="text-sm font-bold">Bones Under 50 Balance</h5>
+                  <p id="dog-tricks-help" className="text-sm text-neutral-300 leading-tight mt-0.5">
                     Check this box if you agree to perform Dog Tricks to balance your card strength.
                   </p>
                 </div>
@@ -1198,17 +1024,17 @@ const CardForm: React.FC<CardFormProps> = ({
 
               {card.dogTricksPermission && (
                 <div className="mt-3 pl-7 animate-in fade-in slide-in-from-top-2">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2 text-amber-300">
+                  <div className="flex flex-wrap items-center justify-between mb-2">
+                    <div className="flex items-center gap-2 text-neutral-300">
                       <Dog size={14} className="fill-current" />
-                      <span className="text-[11px] font-bold">
+                      <span className="text-xs font-bold">
                         Required: Select {requiredTricks} Dog Trick{requiredTricks !== 1 && 's'} (1 per 4 missing bones)
                       </span>
                     </div>
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                    <span className={`text-xs font-bold px-1.5 py-0.5 rounded ${
                       (card.dogTricks || []).length >= requiredTricks
                         ? 'bg-green-900/50 text-green-300'
-                        : 'bg-amber-900/50 text-amber-400'
+                        : 'bg-neutral-800 text-neutral-300'
                     }`}>
                       {(card.dogTricks || []).length}/{requiredTricks}
                     </span>
@@ -1234,15 +1060,15 @@ const CardForm: React.FC<CardFormProps> = ({
                           key={trick.name}
                           className={`flex items-start gap-2 p-2 rounded-md border cursor-pointer transition-colors ${
                             selected
-                              ? 'bg-amber-900/30 border-amber-500/60'
+                              ? 'bg-neutral-800 border-neutral-600'
                               : disabled
-                              ? 'bg-slate-900/20 border-slate-700/30 opacity-40 cursor-not-allowed'
-                              : 'bg-slate-900/40 border-slate-700/50 hover:border-amber-700/50 hover:bg-amber-950/20'
+                              ? 'bg-neutral-900/20 border-neutral-700/30 opacity-40 cursor-not-allowed'
+                              : 'bg-neutral-900/40 border-neutral-700/50 hover:border-neutral-600 hover:bg-neutral-800'
                           }`}
                         >
                           <input
                             type="checkbox"
-                            className="mt-0.5 accent-amber-500 cursor-pointer shrink-0"
+                            className="mt-0.5 accent-[#00fb01] cursor-pointer shrink-0"
                             checked={selected}
                             disabled={disabled}
                             onChange={() => {
@@ -1256,23 +1082,19 @@ const CardForm: React.FC<CardFormProps> = ({
                           />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[11px] font-bold text-amber-200">{trick.name}</span>
-                              <span className={`text-[9px] px-1 py-0.5 rounded font-medium ${
-                                trick.type === 'Defense'
-                                  ? 'bg-blue-900/50 text-blue-300'
-                                  : 'bg-purple-900/50 text-purple-300'
-                              }`}>{trick.type}</span>
+                              <span className="text-xs font-bold text-neutral-300">{trick.name}</span>
+                              <span className="text-xs px-1 py-0.5 rounded bg-neutral-800 text-neutral-300">{trick.type}</span>
                             </div>
-                            <p className="text-[9px] text-amber-600/80 leading-tight mt-0.5">{trick.effect}</p>
+                            <p className="text-xs text-neutral-300 leading-tight mt-0.5">{trick.effect}</p>
                           </div>
                         </label>
                       );
                     })}
                   </div>
                   <div className="flex justify-between items-center mt-2">
-                    <span className="text-[9px] text-amber-600/60">Short by {missingBones} bones</span>
+                    <span className="text-xs text-neutral-300">Short by {missingBones} bones</span>
                     {(card.dogTricks || []).length >= requiredTricks && (
-                      <span className="text-[9px] text-green-400 font-bold">✓ Selection complete</span>
+                      <span className="text-xs text-green-400 font-bold">✓ Selection complete</span>
                     )}
                   </div>
                 </div>
@@ -1280,81 +1102,79 @@ const CardForm: React.FC<CardFormProps> = ({
             </div>
           )}
 
-        </div>
-
-        {/* ── Consent & Terms of Use ─────────────────────────────────────── */}
-        <div className="space-y-3">
-
+        </section>
+        <section hidden={step !== 'consent'} id="consent" tabIndex={-1} aria-labelledby="consent-title" className="bb-panel scroll-mt-24 min-w-0 space-y-4 p-4 sm:p-6">
+          <h3 id="consent-title" className="bb-ribbon inline-block px-3 py-1.5 text-lg">Consent &amp; terms</h3>
           {/* Scrollable T&C box */}
-          <div className="rounded-lg border border-slate-600 bg-slate-900/60 overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-800/80 border-b border-slate-600 flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-widest text-indigo-300">🐾 BoneBattle – Consent & Terms of Use</span>
+          <div className="bb-tile overflow-hidden">
+            <div className="px-4 py-3 bg-white/5 border-b border-white/15 flex items-center gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-wide">🐾 BoneBattle – Consent & Terms of Use</span>
             </div>
-            <div className="h-52 overflow-y-auto px-4 py-3 text-xs text-slate-300 leading-relaxed space-y-3 scrollbar-thin scrollbar-thumb-slate-600">
+            <div tabIndex={0} role="region" aria-label="Full terms of use" className="h-52 overflow-y-auto px-4 py-3 text-xs text-neutral-300 leading-relaxed space-y-3 scrollbar-thin scrollbar-thumb-neutral-600">
 
               <div>
-                <p className="font-semibold text-slate-100 mb-1">1. Copyright &amp; Image Rights</p>
-                <p><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Image Source:</span> You confirm that you possess the unrestricted copyright and usage rights for the submitted photo (or that you have the photographer's explicit permission for use within the context of BoneBattle).</p>
-                <p className="mt-1"><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Waiver of Liability:</span> You indemnify and hold the creator (BoneBattleCards) harmless from any third-party claims arising from the unauthorized use of the provided image material.</p>
+                <p className="font-semibold text-neutral-100 mb-1">1. Copyright &amp; Image Rights</p>
+                <p><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Image Source:</span> You confirm that you possess the unrestricted copyright and usage rights for the submitted photo (or that you have the photographer's explicit permission for use within the context of BoneBattle).</p>
+                <p className="mt-1"><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Waiver of Liability:</span> You indemnify and hold the creator (BoneBattleCards) harmless from any third-party claims arising from the unauthorized use of the provided image material.</p>
               </div>
 
               <div>
-                <p className="font-semibold text-slate-100 mb-1">2. Consent for Use (Physical &amp; Promo) – Basic Consent</p>
+                <p className="font-semibold text-neutral-100 mb-1">2. Consent for Use (Physical &amp; Promo) – Basic Consent</p>
                 <p>By submitting your data for the creation of your card, you consent to the following uses:</p>
-                <p className="mt-1"><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Card Design:</span> The processing of your data (name, stats, kinks) and your image for the creation of the digital print template.</p>
-                <p className="mt-1"><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Promotion:</span> The display of your card for promotional purposes on social media (e.g., Instagram).</p>
-                <p className="mt-1"><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Starter Packs:</span> The use of your card in physical "Starter Packs" (randomized card sets) produced by BoneBattleCards and distributed at events or via mail. This consent remains valid even if BoneBattle is later registered as a formal business.</p>
+                <p className="mt-1"><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Card Design:</span> The processing of your data (name, stats, kinks) and your image for the creation of the digital print template.</p>
+                <p className="mt-1"><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Promotion:</span> The display of your card for promotional purposes on social media (e.g., Instagram).</p>
+                <p className="mt-1"><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Starter Packs:</span> The use of your card in physical "Starter Packs" (randomized card sets) produced by BoneBattleCards and distributed at events or via mail. This consent remains valid even if BoneBattle is later registered as a formal business.</p>
               </div>
 
               <div>
-                <p className="font-semibold text-slate-100 mb-1">3. Online Game &amp; Database – Optional Opt-In</p>
+                <p className="font-semibold text-neutral-100 mb-1">3. Online Game &amp; Database – Optional Opt-In</p>
                 <p>You decide for yourself whether your data will also be processed in the online version of BoneBattle. Without explicit consent, your card will remain a physical collectible only.</p>
               </div>
 
               <div>
-                <p className="font-semibold text-slate-100 mb-1">4. Design Protection &amp; Integrity</p>
-                <p><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Prohibition of Changes:</span> It is not permitted to independently modify or manipulate the BoneBattle card design (content, layout, typography, graphics, etc.).</p>
-                <p className="mt-1"><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Printing Rights:</span> You are authorized to print the card finalized by BoneBattleCards for private purposes. This authorization expires automatically upon revocation of this consent.</p>
-                <p className="mt-1"><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Update Service:</span> Changes to data or images are made exclusively by BoneBattleCards. Official update windows (approx. 2× per year) will be offered for this purpose.</p>
+                <p className="font-semibold text-neutral-100 mb-1">4. Design Protection &amp; Integrity</p>
+                <p><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Prohibition of Changes:</span> It is not permitted to independently modify or manipulate the BoneBattle card design (content, layout, typography, graphics, etc.).</p>
+                <p className="mt-1"><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Printing Rights:</span> You are authorized to print the card finalized by BoneBattleCards for private purposes. This authorization expires automatically upon revocation of this consent.</p>
+                <p className="mt-1"><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Update Service:</span> Changes to data or images are made exclusively by BoneBattleCards. Official update windows (approx. 2× per year) will be offered for this purpose.</p>
               </div>
 
               <div>
-                <p className="font-semibold text-slate-100 mb-1">5. Revocation &amp; Data Privacy</p>
-                <p><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Right of Revocation:</span> You may revoke this consent at any time with effect for the future. In the event of a revocation, your card will be deleted from the online system and removed from future print runs of the Starter Packs. Physical cards already produced or distributed are excluded from the revocation.</p>
-                <p className="mt-1"><span className="text-indigo-400">●</span> <span className="font-medium text-slate-200">Data Minimization:</span> Your data will be used exclusively for the purposes stated above and will not be passed on to uninvolved third parties.</p>
+                <p className="font-semibold text-neutral-100 mb-1">5. Revocation &amp; Data Privacy</p>
+                <p><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Right of Revocation:</span> You may revoke this consent at any time with effect for the future. In the event of a revocation, your card will be deleted from the online system and removed from future print runs of the Starter Packs. Physical cards already produced or distributed are excluded from the revocation.</p>
+                <p className="mt-1"><span className="text-neutral-300">●</span> <span className="font-medium text-neutral-200">Data Minimization:</span> Your data will be used exclusively for the purposes stated above and will not be passed on to uninvolved third parties.</p>
               </div>
 
             </div>
           </div>
 
           {/* Mandatory consent checkbox */}
-          <div className={`flex items-start gap-3 p-3 rounded-lg border ${!card.termsConsent ? 'bg-red-900/20 border-red-500/50' : 'bg-indigo-900/20 border-indigo-500/30'}`}>
+          <div className={`flex items-start gap-3 p-3 rounded-lg border ${!card.termsConsent ? 'bg-red-900/20 border-red-500/50' : 'bg-neutral-800 border-neutral-600'}`}>
             <input
               type="checkbox"
               id="consent-terms"
               checked={card.termsConsent}
               onChange={(e) => handleChange('termsConsent', e.target.checked)}
               required
-              className="mt-0.5 cursor-pointer w-5 h-5 accent-indigo-500 shrink-0"
+              className="mt-0.5 cursor-pointer w-5 h-5 accent-[#00fb01] shrink-0"
             />
-            <label htmlFor="consent-terms" className="text-sm text-indigo-200 cursor-pointer">
-              <span className="text-red-400">*</span> I have read and agree to the <span className="font-semibold text-indigo-300">BoneBattle Terms of Use</span>, including sections 1–2 (image rights &amp; basic consent) and sections 4–5 (design protection &amp; data privacy).
+            <label htmlFor="consent-terms" className="text-sm text-neutral-300 cursor-pointer">
+              <span className="text-red-400">*</span> I have read and agree to the <span className="font-semibold text-neutral-300">BoneBattle Terms of Use</span>, including sections 1–2 (image rights &amp; basic consent) and sections 4–5 (design protection &amp; data privacy).
             </label>
           </div>
 
           {/* Optional opt-ins — Section 3 */}
-          <div className="rounded-lg border border-slate-700 bg-slate-900/40 px-4 py-3 space-y-2">
-            <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">Section 3 – Online Game Opt-Ins <span className="text-slate-500 normal-case font-normal">(optional)</span></p>
+          <div className="rounded-lg border border-neutral-700 bg-neutral-900/40 px-4 py-3 space-y-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-neutral-400 mb-2">Section 3 – Online Game Opt-Ins <span className="text-neutral-400 normal-case font-normal">(optional)</span></p>
 
             <label className="flex items-start gap-3 cursor-pointer group">
               <input
                 type="checkbox"
                 checked={card.isCollectable ?? false}
                 onChange={(e) => handleChange('isCollectable', e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-indigo-500 shrink-0"
+                className="mt-0.5 w-4 h-4 accent-[#00fb01] shrink-0"
               />
-              <span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
-                <span className="font-medium text-slate-200">Collectable</span> — My card may be displayed in the public online gallery/collection.
+              <span className="text-sm text-neutral-300 group-hover:text-neutral-100 transition-colors">
+                <span className="font-medium text-neutral-200">Collectable</span> — My card may be displayed in the public online gallery/collection.
               </span>
             </label>
 
@@ -1363,10 +1183,10 @@ const CardForm: React.FC<CardFormProps> = ({
                 type="checkbox"
                 checked={card.isOnlinePlayable ?? false}
                 onChange={(e) => handleChange('isOnlinePlayable', e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-indigo-500 shrink-0"
+                className="mt-0.5 w-4 h-4 accent-[#00fb01] shrink-0"
               />
-              <span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
-                <span className="font-medium text-slate-200">Online Playable</span> — My card may be used actively in online battles and leaderboards.
+              <span className="text-sm text-neutral-300 group-hover:text-neutral-100 transition-colors">
+                <span className="font-medium text-neutral-200">Online Playable</span> — My card may be used actively in online battles and leaderboards.
               </span>
             </label>
 
@@ -1375,46 +1195,42 @@ const CardForm: React.FC<CardFormProps> = ({
                 type="checkbox"
                 checked={card.isAllowTrades ?? false}
                 onChange={(e) => handleChange('isAllowTrades', e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-indigo-500 shrink-0"
+                className="mt-0.5 w-4 h-4 accent-[#00fb01] shrink-0"
               />
-              <span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
-                <span className="font-medium text-slate-200">Tradeable</span> — My card may be used for digital trade requests between users.
+              <span className="text-sm text-neutral-300 group-hover:text-neutral-100 transition-colors">
+                <span className="font-medium text-neutral-200">Tradeable</span> — My card may be used for digital trade requests between users.
               </span>
             </label>
           </div>
 
           {/* Creator decision consent */}
-          <div className={`flex items-start gap-3 p-3 rounded-lg border ${!card.decisionConsent ? 'bg-red-900/20 border-red-500/50' : 'bg-slate-800/40 border-slate-600/50'}`}>
+          <div className={`flex items-start gap-3 p-3 rounded-lg border ${!card.decisionConsent ? 'bg-red-900/20 border-red-500/50' : 'bg-neutral-800/40 border-neutral-600/50'}`}>
             <input
               type="checkbox"
               id="consent-preview"
               checked={card.decisionConsent}
               onChange={(e) => handleChange('decisionConsent', e.target.checked)}
               required
-              className="mt-0.5 cursor-pointer w-5 h-5 accent-indigo-500 shrink-0"
+              className="mt-0.5 cursor-pointer w-5 h-5 accent-[#00fb01] shrink-0"
             />
-            <label htmlFor="consent-preview" className="text-sm text-slate-300 cursor-pointer">
+            <label htmlFor="consent-preview" className="text-sm text-neutral-300 cursor-pointer">
               <span className="text-red-400">*</span> I understand this is a card preview and an approved BoneBattleCards creator creates the final official card and makes the final decision on element positioning.
             </label>
           </div>
 
-        </div>
-      </div>
-
+        </section>
       {/* Crop Modal for Mobile */}
       {showCropModal && (
-        <div className="fixed inset-0 z-[100] flex flex-col justify-end pointer-events-none overflow-hidden">
-          <div className="absolute inset-0 bg-slate-950/60 transition-opacity pointer-events-auto" onClick={() => setShowCropModal(false)} />
-
-          <div className="relative w-full max-w-full overflow-hidden bg-slate-900/90 backdrop-blur-xl border-t border-slate-700 rounded-t-2xl px-4 pt-4 pb-6 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] space-y-3 pointer-events-auto pb-safe box-border">
+        <EditorDialog titleId="crop-title" onDismiss={() => setShowCropModal(false)} dismissBackdrop className="max-w-md">
+          <div className="space-y-4 p-4">
             <div className="flex justify-between items-center border-b border-white/10 pb-2">
-              <h3 className="text-sm font-bold text-bone-100 flex items-center gap-2">
-                <ImageIcon size={16} className="text-bone-400" />
+              <h3 id="crop-title" data-dialog-heading tabIndex={-1} className="text-lg font-bold text-white flex items-center gap-2">
+                <ImageIcon size={16} className="text-neutral-300" />
                 <span>Adjust Image</span>
               </h3>
               <button
                 onClick={() => setShowCropModal(false)}
-                className="bg-slate-800/50 p-1.5 rounded-full text-slate-400 hover:text-white transition-colors"
+                aria-label="Close image editor" type="button" className="min-h-11 min-w-11 flex items-center justify-center bg-neutral-800/50 p-1.5 rounded-full text-neutral-400 hover:text-white transition-colors"
               >
                 <X size={18} />
               </button>
@@ -1422,51 +1238,51 @@ const CardForm: React.FC<CardFormProps> = ({
 
             <div className="space-y-3">
               <div className="bg-black/20 px-3 py-2.5 rounded-lg border border-white/5">
-                <div className="flex justify-between text-[10px] text-slate-400 mb-2 font-bold uppercase tracking-wider">
+                <div className="flex justify-between text-xs text-neutral-400 mb-2 font-bold uppercase tracking-wider">
                   <span>Zoom Level</span>
-                  <span className="text-bone-400 bg-bone-900/30 px-1.5 py-0.5 rounded text-[10px]">{Math.round((card.imageZoom || 1) * 100)}%</span>
+                  <span className="text-neutral-300 bg-neutral-800 px-1.5 py-0.5 rounded text-xs">{Math.round((card.imageZoom || 1) * 100)}%</span>
                 </div>
                 <input
-                  type="range"
+                  type="range" aria-label="Zoom level"
                   min="0.5"
                   max="4"
                   step="0.01"
                   value={card.imageZoom || 1}
                   onChange={(e) => handleChange('imageZoom', parseFloat(e.target.value))}
-                  className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-bone-500"
+                  className="w-full min-h-11 cursor-pointer accent-[#00fb01]"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="bg-black/20 px-3 py-2.5 rounded-lg border border-white/5">
-                  <div className="flex justify-between text-[10px] text-slate-400 mb-1.5 font-bold uppercase">
+                  <div className="flex justify-between text-xs text-neutral-400 mb-1.5 font-bold uppercase">
                     <span>Move X</span>
-                    <span className="text-indigo-400">{(card.imagePosition?.x || 0)}%</span>
+                    <span className="text-neutral-300">{(card.imagePosition?.x || 0)}%</span>
                   </div>
                   <input
-                    type="range"
+                    type="range" aria-label="Move X"
                     min="-100"
                     max="100"
                     step="1"
                     value={card.imagePosition?.x || 0}
                     onChange={(e) => handleChange('imagePosition', { ...(card.imagePosition || { x: 0, y: 0 }), x: parseInt(e.target.value) })}
-                    className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                    className="w-full min-h-11 cursor-pointer accent-[#00fb01]"
                   />
                 </div>
 
                 <div className="bg-black/20 px-3 py-2.5 rounded-lg border border-white/5">
-                  <div className="flex justify-between text-[10px] text-slate-400 mb-1.5 font-bold uppercase">
+                  <div className="flex justify-between text-xs text-neutral-400 mb-1.5 font-bold uppercase">
                     <span>Move Y</span>
-                    <span className="text-indigo-400">{(card.imagePosition?.y || 0)}%</span>
+                    <span className="text-neutral-300">{(card.imagePosition?.y || 0)}%</span>
                   </div>
                   <input
-                    type="range"
+                    type="range" aria-label="Move Y"
                     min="-100"
                     max="100"
                     step="1"
                     value={card.imagePosition?.y || 0}
                     onChange={(e) => handleChange('imagePosition', { ...(card.imagePosition || { x: 0, y: 0 }), y: parseInt(e.target.value) })}
-                    className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                    className="w-full min-h-11 cursor-pointer accent-[#00fb01]"
                   />
                 </div>
               </div>
@@ -1474,12 +1290,12 @@ const CardForm: React.FC<CardFormProps> = ({
 
             <button
               onClick={() => setShowCropModal(false)}
-              className="w-full bg-bone-500 hover:bg-bone-400 text-slate-950 font-black tracking-wide uppercase text-sm py-3 rounded-xl transition-all shadow-lg active:scale-95"
+              type="button" className="bb-action w-full"
             >
               Apply Changes
             </button>
           </div>
-        </div>
+        </EditorDialog>
       )}
     </div>
   );

@@ -9,63 +9,63 @@ interface SupportSectionProps {
 
 export default function SupportSection({ onDeveloperSupport }: SupportSectionProps) {
     return (
-        <div className="mt-16 max-w-4xl mx-auto py-12 border-t border-slate-800">
-            <div className="flex items-center gap-3 mb-8">
-                <div className="bg-orange-500/20 p-3 rounded-lg text-orange-400">
+        <div className="mt-12 max-w-5xl mx-auto py-8 border-t border-white/15 scroll-mt-28">
+            <div className="bb-ribbon inline-flex items-center gap-3 mb-6 px-4 py-3">
+                <div className="shrink-0">
                     <Gift size={28} />
                 </div>
-                <h2 className="text-3xl font-black uppercase tracking-tight text-white">Support Bone Battle</h2>
+                <h2 className="text-lg sm:text-2xl">Support Bone Battle</h2>
             </div>
 
-            <div className="text-sm text-slate-300 space-y-6 leading-relaxed bg-slate-950/50 p-8 rounded-xl border border-slate-800">
+            <div className="bb-panel bb-muted text-sm space-y-6 leading-relaxed p-4 sm:p-8">
                 <p className="font-medium text-lg">
                     {"We're doing all of this because we love to and thus won't charge anything (you should cover shipping costs and prints of your own cards though)."}
                 </p>
-                <p className="text-slate-400 italic text-base">
+                <p className="italic text-base">
                     {"If you want to support the creators and developers, here are some ways you can help:"}
                 </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6 items-stretch">
                     {/* Option A */}
-                    <div className="flex min-h-48 h-full flex-col justify-between gap-6 p-6 rounded-xl bg-orange-950/20 border border-orange-500/20 hover:border-orange-500/50 transition-colors">
+                    <div className="bb-tile flex min-h-48 h-full flex-col justify-between gap-6 p-4 sm:p-6">
                         <div className="flex items-center gap-2">
-                            <div className="bg-orange-500/20 p-2 rounded-lg">
-                                <Heart size={18} className="text-orange-400" />
+                            <div className="bg-white/10 p-2 rounded-lg">
+                                <Heart size={18} className="bb-accent" />
                             </div>
-                            <span className="text-orange-400 font-bold">BoneBattleCards (The Creator)</span>
+                            <span className="text-white font-bold">BoneBattleCards (The Creator)</span>
                         </div>
                         <a
                             href="https://www.bonebattle.me/team-bonebattle/how-to-support"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs bg-orange-600 hover:bg-orange-500 px-3 py-2 rounded-lg text-white font-bold text-center no-underline transition-all"
+                            className="bb-action flex text-center no-underline"
                         >
                             See how you can support BoneBattle
                         </a>
                     </div>
 
                     {/* Option C */}
-                    <div className="relative group h-full min-h-48 flex flex-col overflow-hidden p-6 rounded-xl bg-gradient-to-br from-blue-900/40 to-indigo-900/40 border border-blue-500/30 shadow-lg shadow-blue-900/10 hover:border-blue-400/50 transition-colors">
+                    <div className="bb-tile relative group h-full min-h-48 flex flex-col overflow-hidden p-4 sm:p-6">
                         <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
-                            <Sparkles size={50} className="text-blue-400" />
+                            <Sparkles size={50} className="text-white" />
                         </div>
                         <div className="relative z-10 flex h-full flex-col gap-3">
                             <div className="flex items-center gap-2">
-                                <div className="p-2 bg-blue-500/20 rounded-lg">
-                                    <Globe size={18} className="text-blue-400" />
+                                <div className="p-2 bg-white/10 rounded-lg">
+                                    <Globe size={18} className="bb-accent" />
                                 </div>
                                 <div>
-                                    <span className="text-blue-300 font-bold text-sm block">The Developer</span>
-                                    <h4 className="text-blue-100 font-black text-sm">CodeHunter Lab</h4>
+                                    <span className="bb-muted font-bold text-sm block">The Developer</span>
+                                    <h4 className="text-white font-extrabold text-sm">CodeHunter Lab</h4>
                                 </div>
                             </div>
-                            <p className="text-xs text-blue-200/70 leading-relaxed font-medium">
+                            <p className="text-xs leading-relaxed font-medium">
                                 Support development to keep features updated and free!
                             </p>
                             <button
                                 type="button"
                                 onClick={onDeveloperSupport}
-                                className="mt-auto w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2.5 rounded-lg text-xs font-black uppercase tracking-tighter transition-colors"
+                                className="bb-action mt-auto w-full flex items-center gap-2"
                             >
                                 <Heart size={14} fill="currentColor" />
                                 Support Lab
@@ -74,7 +74,7 @@ export default function SupportSection({ onDeveloperSupport }: SupportSectionPro
                     </div>
                 </div>
 
-                <p className="text-center text-sm italic text-slate-400 mt-8 border-t border-slate-800 pt-6">
+                <p className="text-center text-sm italic mt-8 border-t border-white/15 pt-6">
                     {"Feel free to support any way you want, or just enjoy the cards and game for free. We're happy when you are! ^^"}
                 </p>
             </div>
