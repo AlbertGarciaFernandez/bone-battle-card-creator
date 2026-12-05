@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import EditorDialog from './EditorDialog';
 import Link from 'next/link';
 import {
     X, Instagram, Loader2, CheckCircle, AlertCircle, Send, MessageCircle, ShieldAlert
@@ -30,85 +31,79 @@ export default function SendModal({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-            <div
-                className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl relative flex flex-col"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="send-modal-title"
-            >
+        <EditorDialog titleId="send-modal-title" onDismiss={onClose}>
                 {/* Header */}
-                <div className="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-900 sticky top-0 z-10">
+                <div className="p-4 sm:p-6 border-b border-white/15 flex justify-between items-center gap-3 bg-neutral-900">
                     <div>
-                        <h2 id="send-modal-title" className="text-xl font-bold text-white font-display">Before You Send...</h2>
-                        <p className="text-sm text-slate-400">Read this carefully before submitting your card.</p>
+                        <h2 id="send-modal-title" data-dialog-heading tabIndex={-1} className="text-xl font-extrabold uppercase tracking-tight">{submitStatus === 'success' ? 'Request sent' : 'Before you send'}</h2>
+                        <p className="bb-muted text-sm">{submitStatus === 'success' ? 'Verify your identity to complete your request.' : 'Read this carefully before submitting your card.'}</p>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
                         aria-label="Close modal"
-                        className="text-slate-500 hover:text-white transition-colors"
+                        className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-neutral-600 text-white"
                     >
                         <X size={24} />
                     </button>
                 </div>
 
                 {/* Body */}
-                <div className="p-6 space-y-6">
+                <div className="p-4 sm:p-6 space-y-6">
 
                     {/* Socials */}
-                    <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+                    <div className="bb-panel flex flex-col sm:flex-row gap-4 items-center justify-between p-4">
                         <div className="flex items-center gap-3">
-                            <div className="bg-purple-600/20 p-2 rounded-lg text-purple-400">
+                            <div className="bg-neutral-800 p-2 rounded-md text-[#00fb01]">
                                 <Instagram size={20} />
                             </div>
                             <div className="text-sm">
                                 <p className="font-bold text-white">Follow us!</p>
-                                <p className="text-slate-400 text-xs">Stay updated on new cards &amp; events.</p>
+                                <p className="text-neutral-400 text-xs">Stay updated on new cards &amp; events.</p>
                             </div>
                         </div>
                         <div className="flex gap-2 flex-wrap">
-                            <a href="https://instagram.com/joker.pup.jx" target="_blank" rel="noopener noreferrer" className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-full transition-colors">@joker.pup.jx</a>
-                            <a href="https://instagram.com/bonebattlecards" target="_blank" rel="noopener noreferrer" className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-full transition-colors">@bonebattlecards</a>
-                            <a href="https://instagram.com/pup.hunter071" target="_blank" rel="noopener noreferrer" className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-full transition-colors">@pup.hunter071</a>
+                            <a href="https://instagram.com/joker.pup.jx" target="_blank" rel="noopener noreferrer" className="bb-secondary inline-flex min-h-11 items-center text-xs">@joker.pup.jx</a>
+                            <a href="https://instagram.com/bonebattlecards" target="_blank" rel="noopener noreferrer" className="bb-secondary inline-flex min-h-11 items-center text-xs">@bonebattlecards</a>
+                            <a href="https://instagram.com/pup.hunter071" target="_blank" rel="noopener noreferrer" className="bb-secondary inline-flex min-h-11 items-center text-xs">@pup.hunter071</a>
                         </div>
                     </div>
 
                     {/* What's Next */}
                     {submitStatus === 'idle' && (
                         <div className="space-y-3">
-                            <div className="flex items-center gap-2 text-blue-200">
+                            <div className="flex items-center gap-2 text-[#00fb01]">
                                 <CheckCircle size={18} />
                                 <h3 className="font-bold uppercase text-sm tracking-wider">{"What's Next?"}</h3>
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                <div className="bg-slate-800/30 p-3 rounded-lg border border-slate-800">
-                                    <p className="text-xs text-slate-300 mb-1 font-bold">1. Submit Request</p>
-                                    <p className="text-xs text-slate-400">Click &quot;Send Request&quot; below. The app will capture your card and send the data securely.</p>
+                                <div className="bg-neutral-800/30 p-3 rounded-lg border border-neutral-800">
+                                    <p className="text-xs text-neutral-300 mb-1 font-bold">1. Submit Request</p>
+                                    <p className="text-xs text-neutral-400">Click &quot;Send Request&quot; below. The app will capture your card and send the data securely.</p>
                                 </div>
                                 <div className="bg-amber-950/30 p-3 rounded-lg border border-amber-700/40">
-                                    <p className="text-xs text-amber-300 mb-1 font-bold">2. Verification DM ⚠️</p>
-                                    <p className="text-xs text-amber-200/80">After it sends successfully, you will be asked to DM BoneBattleCards to verify your identity. This prevents spam!</p>
+                                    <p className="text-xs text-amber-300 mb-1 font-bold">2. Verification message</p>
+                                    <p className="text-xs text-amber-200/80">After it sends successfully, you will be asked to message {isTelegram ? '@just_joker_jx on Telegram' : '@bonebattlecards on Instagram'} to verify your identity. This prevents spam!</p>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-2 mt-2 text-xs text-slate-500">
+                            <div className="flex items-center gap-2 mt-2 text-xs text-neutral-400">
                                 <MessageCircle size={14} />
-                                <span>Online form help: <Link href="https://www.bonebattle.me/faqs" className="text-slate-300 hover:text-white underline">visit the FAQs</Link>. Card creators do not handle technical issues with the form.</span>
+                                <span>Online form help: <Link href="https://www.bonebattle.me/faqs" className="text-neutral-300 hover:text-white underline">visit the FAQs</Link>. Card creators do not handle technical issues with the form.</span>
                             </div>
                         </div>
                     )}
 
                     {submitStatus === 'sending' && (
-                        <div className="flex flex-col items-center justify-center p-8 bg-blue-900/10 rounded-xl border border-blue-500/30 animate-pulse">
-                            <Loader2 className="w-10 h-10 text-blue-500 animate-spin mb-4" />
-                            <p className="text-blue-200 font-bold">Capturing card and sending request...</p>
-                            <p className="text-blue-400/60 text-xs mt-1">This might take a few seconds.</p>
+                        <div role="status" className="flex flex-col items-center justify-center p-6 bg-neutral-950 rounded-xl border border-neutral-600 ">
+                            <Loader2 className="w-10 h-10 text-[#00fb01] motion-safe:animate-spin mb-4" />
+                            <p className="text-white font-bold">Capturing card and sending request...</p>
+                            <p className="text-neutral-300 text-xs mt-1">This might take a few seconds.</p>
                         </div>
                     )}
 
                     {submitStatus === 'success' && (
-                        <div className="space-y-6 animate-in fade-in zoom-in-95 duration-500">
-                            <div className="flex flex-col items-center justify-center p-6 bg-green-900/10 rounded-xl border border-green-500/30">
+                        <div className="space-y-6 ">
+                            <div role="status" className="flex flex-col items-center justify-center p-6 bg-green-900/10 rounded-xl border border-green-500/30">
                                 <CheckCircle className="w-10 h-10 text-green-500 mb-2" />
                                 <p className="text-green-200 font-bold text-center uppercase tracking-wider text-xl">Form Submitted!</p>
                                 <p className="text-green-400/80 text-sm mt-1 text-center">
@@ -117,7 +112,7 @@ export default function SendModal({
                             </div>
 
                             {/* ── VERIFICATION WARNING — high visibility ── */}
-                            <div className="relative rounded-xl border-2 border-amber-500 bg-amber-950/40 p-5 shadow-[0_0_24px_rgba(245,158,11,0.2)]">
+                            <div className="relative rounded-xl border border-amber-500/70 bg-neutral-950 p-4">
                                 <div className="flex items-center gap-3 mb-3">
                                     <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400 shrink-0">
                                         <ShieldAlert size={22} />
@@ -133,7 +128,7 @@ export default function SendModal({
                                                 href="https://t.me/just_joker_jx"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="font-bold text-sky-300 underline underline-offset-2 hover:text-white transition-colors"
+                                                className="font-bold text-white underline underline-offset-2 hover:text-white transition-colors"
                                             >
                                                 @just_joker_jx
                                             </a>{' '}
@@ -144,7 +139,7 @@ export default function SendModal({
                                             href={`https://t.me/just_joker_jx${tgHandle ? `?start=${tgHandle}` : ''}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="inline-flex items-center justify-center w-full gap-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-base px-5 py-4 rounded-lg transition-colors shadow-lg"
+                                            className="bb-action w-full text-center"
                                         >
                                             ✈ Message @just_joker_jx on Telegram
                                         </a>
@@ -168,7 +163,7 @@ export default function SendModal({
                                             href="https://ig.me/m/bonebattlecards"
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="inline-flex items-center justify-center w-full gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-base px-5 py-4 rounded-lg transition-colors shadow-lg animate-pulse"
+                                            className="bb-action w-full text-center"
                                         >
                                             <Instagram size={20} />
                                             DM @bonebattlecards on Instagram
@@ -176,9 +171,9 @@ export default function SendModal({
                                     </>
                                 )}
                             </div>
-                            <div className="rounded-xl border border-slate-700 bg-slate-800/40 p-4 text-center">
-                                <p className="text-sm text-slate-300">BoneBattleCards is made because our team loves doing it. Card creation and shipping for our own cards are free, and supporting the creators is optional.</p>
-                                <Link href="https://www.bonebattle.me/team-bonebattle/how-to-support" className="inline-block mt-3 text-sm font-bold text-orange-300 hover:text-orange-200 underline underline-offset-4">
+                            <div className="rounded-xl border border-neutral-700 bg-neutral-800/40 p-4 text-center">
+                                <p className="text-sm text-neutral-300">BoneBattleCards is made because our team loves doing it. Card creation and shipping for our own cards are free, and supporting the creators is optional.</p>
+                                <Link href="https://www.bonebattle.me/team-bonebattle/how-to-support" className="inline-block mt-3 text-sm font-bold text-white underline underline-offset-4">
                                     Support BoneBattle
                                 </Link>
                             </div>
@@ -186,33 +181,33 @@ export default function SendModal({
                     )}
 
                     {submitStatus === 'error' && (
-                        <div className="flex flex-col items-center justify-center p-8 bg-red-900/10 rounded-xl border border-red-500/30">
+                        <div role="alert" className="flex flex-col items-center justify-center p-4 bg-red-900/10 rounded-xl border border-red-500/30">
                             <AlertCircle className="w-10 h-10 text-red-500 mb-4" />
                             <p className="text-red-200 font-bold text-center">Error sending request</p>
-                            <p className="text-red-400 text-xs mt-2 text-center bg-red-950/50 p-2 rounded">{sendError}</p>
+                            <p className="break-all text-red-300 text-sm mt-2 text-center bg-red-950/50 p-2 rounded">{sendError}</p>
                             <button
                                 type="button"
                                 onClick={onClearError}
-                                className="mt-4 text-xs text-red-400 hover:text-red-300 underline"
+                                className="bb-secondary mt-4"
                             >
                                 Try again
                             </button>
                         </div>
                     )}
 
-                    <div className="text-center pt-4 border-t border-slate-800">
-                        <p className="text-lg font-display font-bold text-bone-100">
+                    <div className="text-center pt-4 border-t border-neutral-800">
+                        <p className="text-lg font-bold text-white">
                             {'"Welcome to Bone Battle Collection. Ready to fight?"'}
                         </p>
                     </div>
                 </div>
 
                 {/* Footer */}
-                <div className="p-6 border-t border-slate-800 bg-slate-900 flex justify-end gap-3 sticky bottom-0 rounded-b-2xl">
+                <div className="p-4 sm:p-6 border-t border-white/15 bg-neutral-900 flex flex-wrap justify-end gap-3">
                     <button
                         type="button"
                         onClick={onClose}
-                        className="px-4 py-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors text-sm disabled:opacity-50"
+                        className="bb-secondary"
                     >
                         {submitStatus === 'success' ? 'Close' : 'Cancel'}
                     </button>
@@ -220,7 +215,7 @@ export default function SendModal({
                         <button
                             type="button"
                             onClick={onContinue || onClose}
-                            className="flex items-center gap-2 bg-green-600 hover:bg-green-500 text-white shadow-green-900/20 px-6 py-2 rounded-lg font-bold shadow-lg transition-all"
+                            className="bb-action flex items-center gap-2"
                         >
                             Continue
                         </button>
@@ -229,17 +224,16 @@ export default function SendModal({
                             type="button"
                             disabled={isSendDisabled}
                             onClick={onSubmit}
-                            className="flex items-center gap-2 px-6 py-2 rounded-lg font-bold shadow-lg transition-all transform hover:scale-105 disabled:opacity-50 disabled:hover:scale-100 bg-blue-600 hover:bg-blue-500 text-white shadow-blue-900/20"
+                            className="bb-action flex items-center gap-2"
                         >
                             {isSending ? (
-                                <><Loader2 size={16} className="animate-spin" />Sending...</>
+                                <><Loader2 size={16} className="motion-safe:animate-spin" />Sending...</>
                             ) : (
                                 <><Send size={16} />Send Request</>
                             )}
                         </button>
                     )}
                 </div>
-            </div>
-        </div>
+        </EditorDialog>
     );
 }

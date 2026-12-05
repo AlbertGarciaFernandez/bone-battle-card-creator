@@ -1,74 +1,119 @@
 'use client';
 
 import React from 'react';
-import { Instagram, Globe, Sparkles } from 'lucide-react';
+import { Instagram, Globe, Sparkles, type LucideIcon } from 'lucide-react';
 
+interface FooterLinkDef {
+    href: string;
+    icon: LucideIcon;
+    /** Full label shown from the `sm` breakpoint up. */
+    label: string;
+    /** Compact label shown on mobile. */
+    shortLabel: string;
+    className: string;
+    /** Brand links render bold + uppercase on desktop. */
+    emphasis?: boolean;
+}
+
+const LINKS = {
+    codehunter: {
+        href: 'https://www.codehunterlab.com/',
+        icon: Sparkles,
+        label: 'CodeHunter Lab',
+        shortLabel: 'CodeHunter',
+        className: 'text-cyan-300 hover:text-cyan-100',
+        emphasis: true,
+    },
+    hunter: {
+        href: 'https://instagram.com/pup.hunter071',
+        icon: Instagram,
+        label: 'Hunter · pup.hunter071',
+        shortLabel: 'Hunter',
+        className: 'text-blue-300 hover:text-cyan-200',
+    },
+    linktree: {
+        href: 'https://linktr.ee/bonebattle',
+        icon: Globe,
+        label: 'Linktree',
+        shortLabel: 'Linktree',
+        className: 'text-blue-400 hover:text-blue-200',
+    },
+    bonebattle: {
+        href: 'https://instagram.com/bonebattlecards',
+        icon: Instagram,
+        label: 'BONEBATTLECARDS',
+        shortLabel: 'BoneBattle',
+        className: 'text-bone-400 hover:text-bone-200',
+        emphasis: true,
+    },
+    joker: {
+        href: 'https://instagram.com/joker.pup.jx',
+        icon: Instagram,
+        label: 'Joker',
+        shortLabel: 'Joker',
+        className: 'text-bone-400 hover:text-bone-200',
+    },
+} satisfies Record<string, FooterLinkDef>;
+
+function FooterAnchor({ link }: { link: FooterLinkDef }) {
+    const Icon = link.icon;
+    return (
+        <a
+            href={link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+      className="group flex items-center gap-1.5 min-h-[44px] px-1 text-neutral-300 hover:text-white transition-colors"
+        >
+            <Icon size={14} className="shrink-0 opacity-70 group-hover:opacity-100 transition-opacity" />
+            <span
+                className={`text-[10px] sm:text-[11px] tracking-wide whitespace-nowrap ${
+                    link.emphasis ? 'font-semibold sm:font-bold sm:uppercase sm:tracking-wider' : 'font-semibold'
+                }`}
+            >
+                <span className="sm:hidden">{link.shortLabel}</span>
+                <span className="hidden sm:inline">{link.label}</span>
+            </span>
+        </a>
+    );
+}
 
 export default function AppFooter() {
     return (
         <>
-            {/* Spacer so page content never gets hidden behind the fixed footer */}
-            <div className="h-16" />
+            <footer className="pb-[env(safe-area-inset-bottom)] bg-black">
+                <div className="border-t border-white/15">
+                    {/* Mobile: two compact rows with 44px tap targets */}
+                    <div className="sm:hidden px-2 flex flex-col items-center">
+                        <div className="flex items-center justify-center gap-0.5">
+                            <FooterAnchor link={LINKS.codehunter} />
+                            <FooterAnchor link={LINKS.hunter} />
+                            <FooterAnchor link={LINKS.linktree} />
+                        </div>
+                        <div className="flex items-center justify-center gap-0.5">
+                            <FooterAnchor link={LINKS.bonebattle} />
+                            <span className="text-[10px] text-slate-500">by</span>
+                            <FooterAnchor link={LINKS.joker} />
+                        </div>
+                    </div>
 
-            <footer className="fixed bottom-0 left-0 right-0 z-50">
-                <div className="bg-slate-950/90 backdrop-blur-xl border-t border-slate-700/50">
-                    <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    {/* Desktop: single row */}
+                    <div className="hidden sm:flex max-w-7xl mx-auto px-6 xl:px-10 py-3 items-center justify-between gap-3">
                         {/* Editor preview: CodeHunter Lab */}
-                        <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
-                            <span className="text-[10px] font-bold uppercase tracking-widest text-bone-300">Editor Preview</span>
-                            <span className="text-[10px] text-slate-400">Created by</span>
-                            <a
-                                href="https://www.codehunterlab.com/"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="group flex items-center gap-1.5 text-cyan-300 hover:text-cyan-100 transition-colors"
-                            >
-                                <Sparkles size={13} />
-                                <span className="text-[11px] font-bold uppercase tracking-wider">CodeHunter Lab</span>
-                            </a>
-                            <a
-                                href="https://instagram.com/pup.hunter071"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="group flex items-center gap-1.5 text-blue-300 hover:text-cyan-200 transition-colors"
-                            >
-                                <Instagram size={13} className="opacity-70 group-hover:opacity-100 transition-opacity" />
-                                <span className="text-[11px] font-semibold">Hunter · pup.hunter071</span>
-                            </a>
+                        <div className="flex items-center gap-3">
+                            <span className="hidden lg:inline text-[10px] font-bold uppercase tracking-widest text-bone-300">Editor Preview</span>
+                            <span className="hidden lg:inline text-[10px] text-slate-400">Created by</span>
+                            <FooterAnchor link={LINKS.codehunter} />
+                            <FooterAnchor link={LINKS.hunter} />
                         </div>
 
                         {/* Linktree */}
-                        <a
-                            href="https://linktr.ee/bonebattle"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="group flex items-center gap-1.5 text-blue-400 hover:text-blue-200 transition-colors"
-                        >
-                            <Globe size={13} />
-                            <span className="text-[11px] font-semibold">Linktree</span>
-                        </a>
+                        <FooterAnchor link={LINKS.linktree} />
 
                         {/* BoneBattleCards and Joker Instagram */}
-                        <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
-                            <a
-                                href="https://instagram.com/bonebattlecards"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="group flex items-center gap-1.5 text-bone-400 hover:text-bone-200 transition-colors"
-                            >
-                                <Instagram size={13} className="opacity-70 group-hover:opacity-100" />
-                                <span className="text-[11px] font-bold uppercase tracking-wider">BONEBATTLECARDS</span>
-                            </a>
+                        <div className="flex items-center gap-3">
+                            <FooterAnchor link={LINKS.bonebattle} />
                             <span className="text-[10px] text-slate-400">by</span>
-                            <a
-                                href="https://instagram.com/joker.pup.jx"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="group flex items-center gap-1.5 text-bone-400 hover:text-bone-200 transition-colors"
-                            >
-                                <Instagram size={13} className="opacity-70 group-hover:opacity-100" />
-                                <span className="text-[11px] font-semibold">Joker</span>
-                            </a>
+                            <FooterAnchor link={LINKS.joker} />
                         </div>
                     </div>
                 </div>

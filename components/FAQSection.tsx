@@ -23,10 +23,10 @@ export default function FAQSection() {
     const [openIndex, setOpenIndex] = useState<number | null>(null);
 
     return (
-        <div className="mt-16 max-w-4xl mx-auto py-8 border-t border-slate-800">
-            <div className="flex items-center justify-center gap-3 mb-8">
-                <HelpCircle className="text-blue-500" size={28} />
-                <h2 className="text-3xl font-black uppercase tracking-tight text-white">Frequently Asked Questions</h2>
+        <div className="mt-12 max-w-5xl mx-auto py-8 border-t border-white/15 scroll-mt-28">
+            <div className="bb-ribbon inline-flex items-center gap-3 mb-6 px-4 py-3">
+                <HelpCircle className="shrink-0" size={24} />
+                <h2 className="text-lg sm:text-2xl">Frequently Asked Questions</h2>
             </div>
             <div className="space-y-4">
                 {FAQ_ITEMS.map((item, index) => {
@@ -34,23 +34,23 @@ export default function FAQSection() {
                     return (
                         <div 
                             key={index} 
-                            className={`border ${isOpen ? 'border-blue-500 bg-blue-950/20' : 'border-slate-800 bg-slate-900/50'} rounded-xl transition-all overflow-hidden`}
+                            className={`bb-panel border ${isOpen ? '!border-white/40' : ''} overflow-hidden`}
                         >
                             <button
                                 type="button"
                                 aria-expanded={isOpen}
-                                className="w-full px-6 py-4 flex items-center justify-between text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
+                                className="w-full px-4 sm:px-6 py-4 flex items-center justify-between text-left hover:bg-white/5 focus-visible:!outline-offset-[-3px]"
                                 onClick={() => setOpenIndex(isOpen ? null : index)}
                             >
-                                <span className={`font-bold ${isOpen ? 'text-blue-200' : 'text-slate-200'}`}>{item.question}</span>
+                                <span className="font-bold">{item.question}</span>
                                 {isOpen ? (
-                                    <ChevronUp className="text-blue-400 shrink-0 ml-4" size={20} />
+                                    <ChevronUp className="bb-accent shrink-0 ml-4" size={20} />
                                 ) : (
-                                    <ChevronDown className="text-slate-500 shrink-0 ml-4" size={20} />
+                                    <ChevronDown className="bb-muted shrink-0 ml-4" size={20} />
                                 )}
                             </button>
                             {isOpen && (
-                                <div className="px-6 pb-5 pt-1 text-slate-400 text-sm leading-relaxed border-t border-blue-900/30">
+                                <div className="bb-muted px-4 sm:px-6 pb-5 pt-3 text-sm leading-relaxed border-t border-white/10">
                                     {item.answer}
                                 </div>
                             )}
@@ -59,7 +59,7 @@ export default function FAQSection() {
                 })}
             </div>
             <div className="mt-6 text-center">
-                <Link href="https://www.bonebattle.me/faqs" className="inline-flex items-center text-sm font-bold text-blue-400 hover:text-blue-300 underline underline-offset-4">
+                <Link href="https://www.bonebattle.me/faqs" className="bb-accent inline-flex items-center text-sm font-bold hover:text-white underline underline-offset-4">
                     For card and game FAQs, visit BoneBattle.me
                 </Link>
             </div>
