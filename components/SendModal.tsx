@@ -3,6 +3,8 @@
 import React from 'react';
 import EditorDialog from './EditorDialog';
 import Link from 'next/link';
+import type { CardData } from '../types';
+import { VERIFICATION_CHANNELS } from '../lib/verificationContact.js';
 import {
     X, Instagram, Loader2, CheckCircle, AlertCircle, Send, MessageCircle, ShieldAlert
 } from 'lucide-react';
@@ -10,8 +12,7 @@ import {
 interface SendModalProps {
     isOpen: boolean;
     onClose: () => void;
-    contactPlatform?: 'instagram' | 'telegram';
-    telegramHandle?: string;
+    contactPlatform?: CardData['contactPlatform'];
     submissionType: 'new' | 'update';
     submitStatus: 'idle' | 'sending' | 'success' | 'error';
     sendError: string | null;
@@ -23,11 +24,10 @@ interface SendModalProps {
 }
 
 export default function SendModal({
-    isOpen, onClose, contactPlatform = 'instagram', telegramHandle, submissionType,
+    isOpen, onClose, contactPlatform = 'instagram', submissionType,
     submitStatus, sendError, isSending, isSendDisabled, onSubmit, onClearError, onContinue
 }: SendModalProps) {
-    const isTelegram = contactPlatform === 'telegram';
-    const tgHandle = (telegramHandle || '').replace(/^@/, '');
+    const channel = VERIFICATION_CHANNELS[contactPlatform];
     if (!isOpen) return null;
 
     return (
@@ -36,7 +36,7 @@ export default function SendModal({
                 <div className="p-4 sm:p-6 border-b border-white/15 flex justify-between items-center gap-3 bg-neutral-900">
                     <div>
                         <h2 id="send-modal-title" data-dialog-heading tabIndex={-1} className="text-xl font-extrabold uppercase tracking-tight">{submitStatus === 'success' ? 'Request sent' : 'Before you send'}</h2>
-                        <p className="bb-muted text-sm">{submitStatus === 'success' ? 'Verify your identity to complete your request.' : 'Read this carefully before submitting your card.'}</p>
+                        <p className="bb-muted text-sm">{submitStatus === 'success' ? 'Message us next so our team can verify your request.' : 'Read this carefully before submitting your card.'}</p>
                     </div>
                     <button
                         type="button"
@@ -82,8 +82,8 @@ export default function SendModal({
                                     <p className="text-xs text-neutral-400">Click &quot;Send Request&quot; below. The app will capture your card and send the data securely.</p>
                                 </div>
                                 <div className="bg-amber-950/30 p-3 rounded-lg border border-amber-700/40">
-                                    <p className="text-xs text-amber-300 mb-1 font-bold">2. Verification message</p>
-                                    <p className="text-xs text-amber-200/80">After it sends successfully, you will be asked to message {isTelegram ? '@just_joker_jx on Telegram' : '@bonebattlecards on Instagram'} to verify your identity. This prevents spam!</p>
+                                    <p className="text-xs text-amber-300 mb-1 font-bold">2. DM us after submitting</p>
+                                    <p className="text-xs text-amber-200/80">DM {channel.recipient} on {channel.label} from the account you listed and show us you’re the pup in the card photo. Our team verifies requests to help prevent fake requests and imposters.</p>
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 mt-2 text-xs text-neutral-400">
@@ -120,56 +120,17 @@ export default function SendModal({
                                     <p className="font-bold text-amber-300 text-lg uppercase tracking-wide">Verification Required</p>
                                 </div>
 
-                                {isTelegram ? (
-                                    <>
-                                        <p className="text-amber-100 text-base leading-relaxed mb-4">
-                                            Now you <span className="font-bold text-white">MUST</span> message{' '}
-                                            <a
-                                                href="https://t.me/just_joker_jx"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="font-bold text-white underline underline-offset-2 hover:text-white transition-colors"
-                                            >
-                                                @just_joker_jx
-                                            </a>{' '}
-                                            on Telegram to confirm that <span className="font-bold text-white">this is really your request, for your own card</span>.
-                                            Requests without verification will NOT be processed.
-                                        </p>
-                                        <a
-                                            href={`https://t.me/just_joker_jx${tgHandle ? `?start=${tgHandle}` : ''}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="bb-action w-full text-center"
-                                        >
-                                            ✈ Message @just_joker_jx on Telegram
-                                        </a>
-                                    </>
-                                ) : (
-                                    <>
-                                        <p className="text-amber-100 text-base leading-relaxed mb-4">
-                                            Now you <span className="font-bold text-white">MUST</span> send a DM to{' '}
-                                            <a
-                                                href="https://instagram.com/bonebattlecards"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="font-bold text-amber-300 underline underline-offset-2 hover:text-white transition-colors"
-                                            >
-                                                @bonebattlecards
-                                            </a>{' '}
-                                            on Instagram to confirm that <span className="font-bold text-white">this is really your request, for your own card</span>.
-                                            Requests without verification will NOT be processed.
-                                        </p>
-                                        <a
-                                            href="https://ig.me/m/bonebattlecards"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="bb-action w-full text-center"
-                                        >
-                                            <Instagram size={20} />
-                                            DM @bonebattlecards on Instagram
-                                        </a>
-                                    </>
-                                )}
+                                <p className="text-amber-100 text-base leading-relaxed mb-4">
+                                    DM us <strong>from the account you listed</strong> and show us you’re the pup in the card photo. Our team will verify your request before we process it. This helps prevent fake requests and imposters.
+                                </p>
+                                <a href={channel.url} target="_blank" rel="noopener noreferrer" className="bb-action w-full text-center">
+                                    {contactPlatform === 'instagram' ? <Instagram size={20} /> : <MessageCircle size={20} />}
+                                    DM {channel.recipient} on {channel.label}
+                                </a>
+                                <p className="mt-3 text-xs text-neutral-300">
+                                    Don’t use Instagram? Find other ways to message us on{' '}
+                                    <a href="https://linktr.ee/joker.jx" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Joker’s Linktree</a>.
+                                </p>
                             </div>
                             <div className="rounded-xl border border-neutral-700 bg-neutral-800/40 p-4 text-center">
                                 <p className="text-sm text-neutral-300">BoneBattleCards is made because our team loves doing it. Card creation and shipping for our own cards are free, and supporting the creators is optional.</p>

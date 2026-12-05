@@ -90,9 +90,8 @@ export interface CardData {
   imageZoom?: number;
   imagePosition?: { x: number; y: number };
   socialPlatform?: 'instagram' | 'other';
-  contactPlatform?: 'instagram' | 'telegram';
-  telegramHandle?: string;
-  instagramHandle?: string; // Only used when socialPlatform is 'other' + contactPlatform is 'instagram'
+  contactPlatform?: 'instagram' | 'telegram' | 'twitter' | 'bluesky';
+  contactHandle?: string; // Sender account when different from the public Instagram on the card
 }
 
 export interface AIServiceResponse {

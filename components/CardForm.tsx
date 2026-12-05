@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { CardData, HoodColor, GEAR_CATEGORIES, KINKS_CATEGORIES, CardPosition, SHOE_SIZE_ROWS } from '../types';
+import { isPawsdayValid, PAWSDAY_HELP } from '../lib/pawsday.js';
+import { getVerificationContact, VERIFICATION_CHANNELS } from '../lib/verificationContact.js';
 import EditorDialog from './EditorDialog';
 import { Image as ImageIcon, Bone, AlertCircle, Upload, Info, Dog, X, Globe, Instagram } from 'lucide-react';
 import { UPLOAD_IMAGE_LIMIT_BYTES } from '../lib/optimizeUploadedImage.js';
@@ -320,9 +322,9 @@ const CardForm: React.FC<CardFormProps> = ({
   const socialPlatform = card.socialPlatform || 'instagram';
   const contactPlatform = card.contactPlatform || 'instagram';
   const setSocialPlatform = (value: 'instagram' | 'other') => handleChange('socialPlatform', value);
-  const setContactPlatform = (value: 'instagram' | 'telegram') => setCard({
-    ...card, contactPlatform: value, [value === 'instagram' ? 'telegramHandle' : 'instagramHandle']: '',
-  });
+  const setContactPlatform = (value: NonNullable<CardData['contactPlatform']>) =>
+    setCard({ ...card, contactPlatform: value, contactHandle: '' });
+  const usesPublicInstagram = contactPlatform === 'instagram' && socialPlatform === 'instagram';
   const [isCustomCountry, setIsCustomCountry] = useState(false);
   const [showCropModal, setShowCropModal] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
@@ -442,9 +444,10 @@ const CardForm: React.FC<CardFormProps> = ({
     imageUrl: !card.imageUrl ? 'Upload a photo or paste its URL.' : undefined,
     heightMeters: !cm || Number(cm) < 1 || Number(cm) > 2.5 ? 'Enter a height from 1.00 to 2.50 m.' : undefined,
     shoeSize: !card.shoeSize ? 'Choose your shoe size.' : undefined,
-    pawsday: !/^\d{4}\.\d{2}$/.test(card.birthdate) ? 'Use YYYY.MM, for example 2021.05.' : undefined,
+    pawsday: !isPawsdayValid(card.birthdate) ? 'Use a year from 2006 onward and a month from 01 to 12.' : undefined,
     country: !card.country.trim() ? 'Choose a country or enter a custom code.' : undefined,
     socialLink: !card.socialLink.trim() ? 'Enter your social handle or link.' : undefined,
+    contactHandle: !usesPublicInstagram && !getVerificationContact(card) ? 'Enter the account you’ll message us from.' : undefined,
   };
   const feedback = (id: string) => visited[id] && issues[id] ? (
     <p id={`${id}-error`} className="mt-1 text-sm text-red-300">{issues[id]}</p>
@@ -793,7 +796,7 @@ const CardForm: React.FC<CardFormProps> = ({
               />
               {feedback("pawsday")}
               <p className="text-xs text-neutral-400 mt-1 italic">
-                This should be the date you were born as a puppy (your pup pawsday), not your real birth date.
+                {PAWSDAY_HELP}
               </p>
             </div>
             <div>
@@ -895,72 +898,48 @@ const CardForm: React.FC<CardFormProps> = ({
             </div>
           </div>
 
-          {/* Contact Preference */}
-          <div>
-            <label className="block text-xs font-medium text-neutral-400 mb-1 uppercase">
-              How to contact you
-            </label>
+          {/* Verification contact */}
+          <fieldset>
+            <legend className="block text-xs font-medium text-neutral-400 mb-1 uppercase">
+              Where will you contact us from?
+            </legend>
             <p className="text-xs text-neutral-300 mb-2">
-              We prefer Instagram — Telegram only if you don't have Instagram.
+              After submitting, message us from {usesPublicInstagram ? 'the Instagram account you entered above' : 'the account you enter below'}. Use Instagram if you can.
             </p>
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-                <label className={`min-h-11 flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-colors ${contactPlatform === 'instagram' ? 'bg-neutral-800 border-neutral-600' : 'bg-neutral-900 border-neutral-700 hover:bg-neutral-800'}`}>
-                  <input
-                    type="radio"
-                    name="contactPlatform"
-                    checked={contactPlatform === 'instagram'}
-                    onChange={() => setContactPlatform('instagram')}
-                    className="w-4 h-4 accent-[#00fb01]"
-                  />
-                  <Instagram size={14} className="text-neutral-300" />
-                  <span className="text-xs text-neutral-300 font-bold">Instagram</span>
-                  <span className="text-xs text-neutral-300 font-semibold">Preferred</span>
-                </label>
-                <label className={`min-h-11 flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-colors ${contactPlatform === 'telegram' ? 'bg-neutral-800 border-neutral-600' : 'bg-neutral-900 border-neutral-700 hover:bg-neutral-800'}`}>
-                  <input
-                    type="radio"
-                    name="contactPlatform"
-                    checked={contactPlatform === 'telegram'}
-                    onChange={() => setContactPlatform('telegram')}
-                    className="w-4 h-4 accent-[#00fb01]"
-                  />
-                  <span className="text-neutral-300 font-bold text-xs">✈</span>
-                  <span className="text-xs text-neutral-300 font-bold">Telegram</span>
-                </label>
+                {(['instagram', 'telegram', 'twitter', 'bluesky'] as const).map(platform => (
+                  <label key={platform} className={`min-h-11 flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-colors ${contactPlatform === platform ? 'bg-neutral-800 border-neutral-600' : 'bg-neutral-900 border-neutral-700 hover:bg-neutral-800'}`}>
+                    <input
+                      type="radio"
+                      name="contactPlatform"
+                      checked={contactPlatform === platform}
+                      onChange={() => setContactPlatform(platform)}
+                      className="w-4 h-4 accent-[#00fb01]"
+                    />
+                    <span className="text-xs text-neutral-300 font-bold">{VERIFICATION_CHANNELS[platform].label}</span>
+                    {platform === 'instagram' && <span className="text-xs text-neutral-300 font-semibold">(Preferred)</span>}
+                  </label>
+                ))}
               </div>
-              {contactPlatform === 'telegram' && (
+              {!usesPublicInstagram && (
                 <div className="space-y-1">
-                  <label htmlFor="telegramHandle" className="text-sm font-bold">Telegram handle</label>
+                  <label htmlFor="contactHandle" className="text-sm font-bold">Your {VERIFICATION_CHANNELS[contactPlatform].label} handle <span className="text-red-400">*</span></label>
                   <input
-                    id="telegramHandle"
+                    id="contactHandle" {...fieldProps('contactHandle')}
                     type="text"
                     autoComplete="off"
-                    placeholder="@telegram_username"
-                    value={card.telegramHandle || ''}
-                    onChange={(e) => handleChange('telegramHandle', e.target.value)}
+                    placeholder={contactPlatform === 'bluesky' ? '@username.bsky.social' : '@username'}
+                    value={card.contactHandle || ''}
+                    onChange={(e) => handleChange('contactHandle', e.target.value)}
+                    required
                     className={control}
                   />
-                  <p className="text-xs text-neutral-300">Only if you really don't have Instagram.</p>
-                </div>
-              )}
-              {contactPlatform === 'instagram' && socialPlatform === 'other' && (
-                <div className="space-y-1">
-                  <label htmlFor="instagramHandle" className="text-sm font-bold">Instagram handle</label>
-                  <input
-                    id="instagramHandle"
-                    type="text"
-                    autoComplete="off"
-                    placeholder="@instagram_username"
-                    value={card.instagramHandle || ''}
-                    onChange={(e) => handleChange('instagramHandle', e.target.value)}
-                    className={control}
-                  />
-                  <p className="text-xs text-neutral-300">Your Linktree is set as social — enter your Instagram so we can contact you.</p>
+                  {feedback('contactHandle')}
                 </div>
               )}
             </div>
-          </div>
+          </fieldset>
 
         </div>
 

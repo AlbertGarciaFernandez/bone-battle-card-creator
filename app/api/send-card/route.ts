@@ -8,6 +8,8 @@ import { buildCardSubmissionEmailSummary } from '../../../lib/cardSubmissionEmai
 import { isCardUpdateValid } from '../../../lib/cardUpdateValidation.js';
 import { createPendingCardUpdateRequest } from '../../../lib/base44UpdateRequest.js';
 import { buildCardSubmissionSchema } from '../../../lib/cardSubmissionSchema.js';
+import { isPawsdayValid, PAWSDAY_HELP } from '../../../lib/pawsday.js';
+import { getVerificationContact } from '../../../lib/verificationContact.js';
 import { SHOE_SIZE_ROWS } from '../../../types';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -75,8 +77,15 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Invalid card data' }, { status: 400 });
         }
 
-        if (card.submissionType !== 'new' && card.submissionType !== 'update') {
+        if (card?.submissionType !== 'new' && card?.submissionType !== 'update') {
             return NextResponse.json({ error: 'Choose whether this is a new card or an update request.' }, { status: 400 });
+        }
+        if (!isPawsdayValid(card.birthdate)) {
+            return NextResponse.json({ error: PAWSDAY_HELP }, { status: 400 });
+        }
+        const verificationContact = getVerificationContact(card);
+        if (!verificationContact) {
+            return NextResponse.json({ error: 'Enter the account you’ll message us from.' }, { status: 400 });
         }
         if (card.submissionType === 'update') {
             const updateBoneTotal = [...Object.values(card.gear ?? {}), ...Object.values(card.kinks ?? {})]
@@ -210,21 +219,6 @@ export async function POST(req: Request) {
                &nbsp;<a href="http://ig.me/m/${igUsernameEncoded}" style="display:inline-block;margin-left:8px;background:#833ab4;color:#fff;font-size:11px;padding:2px 8px;border-radius:4px;text-decoration:none;">📩 DM on Instagram</a>`
             : `${esc(card.socialLink)} (linktr.ee)`;
 
-        // ── Contact preference (Telegram or Instagram handle when social is Linktree) ──────────────
-        const contactPlatform = card.contactPlatform || 'instagram';
-        const isTelegram = contactPlatform === 'telegram';
-        const isInstagramContact = contactPlatform === 'instagram' && (card.socialPlatform || 'instagram') !== 'instagram';
-        const telegramHandle = isTelegram ? String(card.telegramHandle || '').trim().replace(/^@/, '') : '';
-        const igContactHandle = isInstagramContact ? extractIgUsername(String(card.instagramHandle || '')) : '';
-        const telegramEncoded = encodeURIComponent(telegramHandle);
-        const igContactEncoded = encodeURIComponent(igContactHandle);
-        const contactHtml = isTelegram && telegramHandle
-            ? `<a href="https://t.me/${telegramEncoded}" style="color:#38bdf8;text-decoration:none;">@${esc(telegramHandle)}</a>
-               &nbsp;<a href="https://t.me/${telegramEncoded}" style="display:inline-block;margin-left:8px;background:#0088cc;color:#fff;font-size:11px;padding:2px 8px;border-radius:4px;text-decoration:none;">✈️ Message on Telegram</a>`
-            : isInstagramContact && igContactHandle
-            ? `<a href="http://ig.me/m/${igContactEncoded}" style="color:#818cf8;text-decoration:none;">@${esc(igContactHandle)}</a>
-               &nbsp;<a href="http://ig.me/m/${igContactEncoded}" style="display:inline-block;margin-left:8px;background:#833ab4;color:#fff;font-size:11px;padding:2px 8px;border-radius:4px;text-decoration:none;">📩 DM on Instagram</a>`
-            : '';
         const profileHtml = `
           <div style="margin-top:16px;background:#1e293b;padding:16px;border-radius:8px;line-height:1.8;">
             <p style="margin:0 0 6px;font-weight:bold;">Profile details</p>
@@ -259,7 +253,7 @@ export async function POST(req: Request) {
     <p style="margin:0"><strong style="color:#94a3b8;">Request Type:</strong> ${esc(submissionEmailSummary.requestLabel)}</p>
     ${card.submissionType === 'update' ? `<p style="margin:0"><strong style="color:#94a3b8;">Existing Card Number:</strong> ${esc(card.serialNumber.trim())}</p>` : ''}
     <p style="margin:0"><strong style="color:#94a3b8;">Social:</strong> ${socialHtml}</p>
-    ${contactHtml ? `<p style="margin:0"><strong style="color:#94a3b8;">Contact via:</strong> ${contactHtml}</p>` : ''}
+    <p style="margin:0"><strong style="color:#94a3b8;">Expect a verification DM from:</strong> ${esc(verificationContact.account)} on ${esc(verificationContact.label)}</p>
     <p style="margin:0"><strong style="color:#94a3b8;">Total Bones:</strong> ${esc(card.totalBones ?? 'N/A')}</p>
     ${card.newsletter ? '<p style="margin:0"><strong style="color:#34d399;">Newsletter:</strong> ✅ Subscribe me!</p>' : ''}
     ${dogTricksHtml}

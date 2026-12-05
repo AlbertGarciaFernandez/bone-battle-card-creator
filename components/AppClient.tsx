@@ -18,6 +18,8 @@ import html2canvas from 'html2canvas';
 import { prepareOriginalImageBlob } from '../lib/prepareOriginalImageBlob.js';
 import { optimizeUploadedImage } from '../lib/optimizeUploadedImage.js';
 import { isCardUpdateValid } from '../lib/cardUpdateValidation.js';
+import { isPawsdayValid } from '../lib/pawsday.js';
+import { getVerificationContact } from '../lib/verificationContact.js';
 import { buildCardSubmissionSchema } from '../lib/cardSubmissionSchema.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -214,7 +216,7 @@ export default function AppClient() {
             ? card.dogTricksPermission && (card.dogTricks || []).length >= requiredTricks
             : true;
         return [hasChosenRequest && (card.submissionType !== 'update' || Boolean(card.serialNumber?.trim() && card.serialNumber.length <= 80)),
-            fields.every(f => Boolean(f?.trim())) && /^\d{4}\.\d{2}$/.test(card.birthdate),
+            fields.every(f => Boolean(f?.trim())) && isPawsdayValid(card.birthdate) && Boolean(getVerificationContact(card)),
             (rawBones >= 50 || tricksMakeUpShortfall) && rawBones <= 70,
             Boolean(card.termsConsent && card.decisionConsent)];
     })();
@@ -422,7 +424,7 @@ export default function AppClient() {
 
             <SendModal
                 isOpen={modals.showSend} onClose={() => dispatchModal({ type: 'CLOSE_SEND' })}
-                contactPlatform={card.contactPlatform} telegramHandle={card.telegramHandle}
+                contactPlatform={card.contactPlatform}
                 submissionType={card.submissionType}
                 submitStatus={sendState.status} sendError={sendState.error}
                 isSending={sendState.isSending} isSendDisabled={isSendDisabled}
